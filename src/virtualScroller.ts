@@ -1,4 +1,4 @@
-// Window-based virtualization for the responsive search results grid.
+// Window-based virtualization for the responsive results grids.
 export class VirtualScroller<T> {
   private items: T[]
   private readonly container: HTMLElement
@@ -12,8 +12,8 @@ export class VirtualScroller<T> {
   private columns = 1
   private gap = 24
   private readonly originalRowGap: string
-  private start = -1
-  private end = -1
+  private start = 0
+  private end = 0
 
   constructor(container: HTMLElement, items: T[], renderCard: (item: T) => HTMLElement) {
     this.container = container
@@ -28,7 +28,13 @@ export class VirtualScroller<T> {
     this.top.style.gridColumn = '1 / -1'
     this.bottom.style.gridColumn = '1 / -1'
     container.replaceChildren(this.top, this.grid, this.bottom)
-    this.resizeObserver = new ResizeObserver(() => this.measure())
+    let observedWidth = container.clientWidth
+    this.resizeObserver = new ResizeObserver(() => {
+      if (container.clientWidth !== observedWidth) {
+        observedWidth = container.clientWidth
+        this.measure()
+      }
+    })
     this.resizeObserver.observe(container)
     window.addEventListener('scroll', this.schedule, { passive: true })
     window.addEventListener('resize', this.measure)
@@ -38,13 +44,18 @@ export class VirtualScroller<T> {
   private measure = (): void => {
     const styles = getComputedStyle(this.container)
     this.columns = Math.max(1, styles.gridTemplateColumns.split(' ').filter(Boolean).length)
-    const width = (this.container.clientWidth - (this.columns - 1) * (parseFloat(styles.columnGap) || 0)) / this.columns
+    const width = parseFloat(styles.gridTemplateColumns) || this.container.clientWidth / this.columns
     // Posters have a 2:3 aspect ratio; allow space for the metadata below.
-    this.rowHeight = width * 1.5 + (window.innerWidth < 640 ? 55 : 105) + this.gap
+    const rowHeight = width * 1.5 + (window.innerWidth < 640 ? 55 : 105) + this.gap
+    if (rowHeight !== this.rowHeight) {
+      this.rowHeight = rowHeight
+      for (const card of this.grid.children) {
+        (card as HTMLElement).style.minHeight = `${rowHeight - this.gap}px`
+      }
+    }
     this.grid.style.gridTemplateColumns = styles.gridTemplateColumns
     this.grid.style.gap = `${this.gap}px ${styles.columnGap}`
-    this.start = -1
-    this.schedule()
+    this.render()
   }
 
   private schedule = (): void => {
@@ -54,28 +65,42 @@ export class VirtualScroller<T> {
     })
   }
 
-  render(): void {
-    const offset = this.container.getBoundingClientRect().top
-    const firstRow = Math.max(0, Math.floor((-offset - window.innerHeight) / this.rowHeight))
-    const lastRow = Math.min(Math.ceil(this.items.length / this.columns), Math.ceil((-offset + window.innerHeight * 2) / this.rowHeight))
-    const start = firstRow * this.columns
-    const end = Math.max(start, lastRow * this.columns)
-    if (start === this.start && end === this.end) return
-    this.start = start
-    this.end = end
-    this.top.style.height = `${firstRow * this.rowHeight}px`
-    this.bottom.style.height = `${Math.max(0, Math.ceil(this.items.length / this.columns) - lastRow) * this.rowHeight}px`
-    this.grid.replaceChildren(...this.items.slice(start, end).map(item => {
+  private buildCards(start: number, end: number): HTMLElement[] {
+    return this.items.slice(start, end).map(item => {
       const card = this.renderCard(item)
       card.style.minHeight = `${this.rowHeight - this.gap}px`
       return card
-    }))
+    })
+  }
+
+  render(): void {
+    const offset = this.container.getBoundingClientRect().top
+    const rows = Math.ceil(this.items.length / this.columns)
+    const firstRow = Math.min(rows, Math.max(0, Math.floor((-offset - window.innerHeight) / this.rowHeight)))
+    const lastRow = Math.max(firstRow, Math.min(rows, Math.ceil((-offset + window.innerHeight * 2) / this.rowHeight)))
+    const start = Math.min(this.items.length, firstRow * this.columns)
+    const end = Math.min(this.items.length, lastRow * this.columns)
+    if (start !== this.start || end !== this.end) {
+      if (start >= this.end || end <= this.start) {
+        this.grid.replaceChildren(...this.buildCards(start, end))
+      } else {
+        // Keep overlapping cards mounted, including their images and focused links.
+        if (start < this.start) this.grid.prepend(...this.buildCards(start, this.start))
+        if (end > this.end) this.grid.append(...this.buildCards(this.end, end))
+        for (let i = this.start; i < start; i++) this.grid.firstElementChild!.remove()
+        for (let i = this.end; i > end; i--) this.grid.lastElementChild!.remove()
+      }
+      this.start = start
+      this.end = end
+    }
+    this.top.style.height = `${firstRow * this.rowHeight}px`
+    this.bottom.style.height = `${(rows - lastRow) * this.rowHeight}px`
   }
 
   updateItems(items: T[]): void {
     this.items = items
-    this.start = -1
-    this.schedule()
+    this.start = this.end = -1
+    this.render()
   }
 
   destroy(): void {

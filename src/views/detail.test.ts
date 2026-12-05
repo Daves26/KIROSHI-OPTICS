@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { tmdb } from '../api.js'
+import { playEpisode, playMovie } from '../player.js'
+import { state } from '../state.js'
+import { initViewContext } from './context.js'
+import { cancelDetailRequest, openDetail } from './detail.js'
+import { cancelSeasonResume, openSeason } from './episodes.js'
+
+vi.mock('../api.js', () => ({ tmdb: vi.fn() }))
+vi.mock('../player.js', () => ({ playEpisode: vi.fn(), playMovie: vi.fn() }))
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(r => { resolve = r })
+  return { promise, resolve }
+}
+
+const api = vi.mocked(tmdb)
+const openSeasonFromDetail = vi.fn()
+const season = { episodes: [{ name: 'Pilot', episode_number: 1 }] }
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  cancelSeasonResume()
+  document.body.innerHTML = '<h1 id="title"></h1><div id="type"></div><div id="detail"></div><h2 id="season"></h2><div id="episodes"></div><button id="prevSeasonBtn"></button><button id="nextSeasonBtn"></button>'
+  const el = (id: string) => document.getElementById(id)!
+  initViewContext({
+    detailTitle: el('title'), detailType: el('type'), detailContent: el('detail'),
+    episodesTitle: el('season'), episodesContent: el('episodes'),
+  } as never, { onShowView: vi.fn(), onOpenSeason: openSeasonFromDetail } as never)
+})
+
+describe('detail availability', () => {
+  it('allows playback while credits are pending and recommendations have failed', async () => {
+    const credits = deferred<{ cast: { name: string }[] }>()
+    api.mockResolvedValueOnce({ id: 1, title: 'Movie' })
+      .mockReturnValueOnce(credits.promise).mockRejectedValueOnce(new Error('Unavailable'))
+    await openDetail(1, 'movie')
+    const button = document.getElementById('watchMovieBtn')!
+    button.click()
+    expect(playMovie).toHaveBeenCalledWith(1, 'Movie')
+    credits.resolve({ cast: [{ name: 'Actor' }] })
+    await vi.waitFor(() => expect(document.querySelector('.cast-name')?.textContent).toBe('Actor'))
+    expect(document.getElementById('watchMovieBtn')).toBe(button)
+  })
+
+  it('keeps series seasons and recommendations available when credits fail', async () => {
+    api.mockResolvedValueOnce({ id: 2, name: 'Series', seasons: [{ season_number: 1, episode_count: 1 }] })
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({ results: [{ id: 3, name: 'Similar', poster_path: '/poster' }] })
+    await openDetail(2, 'tv')
+    document.getElementById('watchSeriesBtn')!.click()
+    expect(openSeasonFromDetail).toHaveBeenCalledWith(1, 'Series')
+    expect(document.querySelector('.similar-row .result-title')?.textContent).toBe('Similar')
+  })
+
+  it('ignores late extras from a previous title', async () => {
+    const credits = deferred<{ cast: { name: string }[] }>()
+    api.mockResolvedValueOnce({ id: 1, title: 'First' }).mockReturnValueOnce(credits.promise)
+      .mockResolvedValueOnce({ results: [] }).mockResolvedValueOnce({ id: 2, title: 'Second' })
+      .mockResolvedValueOnce({ cast: [] }).mockResolvedValueOnce({ results: [] })
+    await openDetail(1, 'movie')
+    await openDetail(2, 'movie')
+    credits.resolve({ cast: [{ name: 'First cast' }] })
+    await credits.promise
+    expect(document.querySelector('.cast-section')).toBeNull()
+    expect(document.querySelector('.movie-title')?.textContent).toBe('Second')
+  })
+})
+
+describe('continue watching a series', () => {
+  it('does not carry an interrupted resume into the next series', async () => {
+    const first = deferred<{ id: number }>()
+    api.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ id: 2, name: 'Second' })
+      .mockResolvedValueOnce({ cast: [] }).mockResolvedValueOnce({ results: [] })
+    const opening = openDetail(1, 'tv', { title: 'First', season: 1, episode: 1 })
+    cancelDetailRequest()
+    await openDetail(2, 'tv')
+    first.resolve({ id: 1 })
+    await opening
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    expect(openSeasonFromDetail).not.toHaveBeenCalled()
+  })
+
+  it('cancels autoplay when leaving while a season is loading', async () => {
+    state.currentSerieId = 1
+    const pending = deferred<typeof season>()
+    api.mockReturnValueOnce(pending.promise)
+    const opening = openSeason(1, 'Series', 1)
+    cancelSeasonResume()
+    pending.resolve(season)
+    await opening
+    expect(playEpisode).not.toHaveBeenCalled()
+    expect(document.querySelector('.ep-name')?.textContent).toBe('Pilot')
+  })
+
+  it('resumes the saved episode while the season is still open', async () => {
+    state.currentSerieId = 1
+    api.mockResolvedValueOnce(season)
+    await openSeason(1, 'Series', 1)
+    expect(playEpisode).toHaveBeenCalledWith(0, 'Series')
+  })
+})

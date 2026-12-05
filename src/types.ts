@@ -290,7 +290,6 @@ export interface AppState {
   currentAnimeEpIndex: number | null;
   // Pending resume (for Continue Watching)
   pendingAnimeResume: PendingResume | null;
-  pendingTvResume: PendingTvResume | null;
   // Internal state (not serialized)
   _currentTitle?: string;
   _currentAnimeTitle?: string;
@@ -300,8 +299,6 @@ export interface AppState {
     relations?: Array<{ relationType: string; id: number; title: string; poster?: string; format: string }>;
     recommendations?: Array<{ id: number; title: string; poster?: string; format: string }>;
   };
-  _castData?: any[];
-  _similarData?: TmdbMedia[];
   // Source preferences by type
   _lastMovieSource: string | null;
   _lastAnimeSource: string | null;
@@ -400,7 +397,7 @@ export interface ViewRefs {
 
 // ── Callback Types ─────────────────────
 export type ShowViewCallback = (name: ViewName, onPlayerExit?: () => void) => Promise<void> | void;
-export type OpenDetailCallback = (id: number, type: MediaType) => void;
+export type OpenDetailCallback = (id: number, type: MediaType, resume?: PendingTvResume) => void;
 export type OpenSeasonCallback = (season: number, title: string, autoPlayEpisode?: number) => void;
 export type OpenAnimeCallback = (id: number) => void;
 export type OpenAnimeEpisodeCallback = (index: number, title: string) => void;

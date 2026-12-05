@@ -63,9 +63,16 @@ export async function openAnimeEpisodes(title: string): Promise<void> {
 // EPISODES VIEW (Series Seasons)
 // ═══════════════════════════════════════
 let seasonRequest = 0
+let pendingEpisode: number | undefined
+
+export function cancelSeasonResume(): void {
+  pendingEpisode = undefined
+}
 
 export async function openSeason(seasonNum: number, serieName: string, autoPlayEpisode?: number): Promise<void> {
   const request = ++seasonRequest
+  const seriesId = state.currentSerieId
+  pendingEpisode = autoPlayEpisode
   state.currentSeason = seasonNum
   dom.episodesTitle!.textContent = `${escHtml(serieName)} · Season ${seasonNum}`
 
@@ -82,8 +89,8 @@ export async function openSeason(seasonNum: number, serieName: string, autoPlayE
   onShowView('episodes')
 
   try {
-    const data = await tmdb<any>(`/tv/${state.currentSerieId}/season/${seasonNum}`)
-    if (request !== seasonRequest || state.currentSeason !== seasonNum) return
+    const data = await tmdb<{ episodes: TmdbEpisode[] }>(`/tv/${seriesId}/season/${seasonNum}`)
+    if (request !== seasonRequest || state.currentSerieId !== seriesId || state.currentSeason !== seasonNum) return
     const episodes = data.episodes || []
     state.currentEpisodes = episodes
 
@@ -100,14 +107,16 @@ export async function openSeason(seasonNum: number, serieName: string, autoPlayE
     document.getElementById('nextSeasonBtn')!.style.display = hasNext ? 'inline-flex' : 'none'
 
     // Auto-play specific episode if requested (for Continue Watching resume)
-    if (autoPlayEpisode !== undefined) {
-      const epIndex = episodes.findIndex((ep: TmdbEpisode) => ep.episode_number === autoPlayEpisode)
+    if (pendingEpisode !== undefined) {
+      const epIndex = episodes.findIndex(ep => ep.episode_number === pendingEpisode)
+      cancelSeasonResume()
       if (epIndex !== -1) {
         playEpisode(epIndex, serieName)
       }
     }
   } catch (e: any) {
-    if (request !== seasonRequest) return
+    if (request !== seasonRequest || state.currentSerieId !== seriesId) return
+    cancelSeasonResume()
     console.error(e)
     dom.episodesContent!.classList.remove('loading')
     dom.episodesContent!.innerHTML = '<p style="color:var(--accent);padding:24px">Failed to load episodes.</p>'

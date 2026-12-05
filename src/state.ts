@@ -29,7 +29,6 @@ export const state: AppState = {
   currentAnimeEpIndex: null,
   // Pending resume (for Continue Watching)
   pendingAnimeResume: null, // { episodeIndex, title }
-  pendingTvResume: null, // { season, episode, title }
   // Source preferences (internal, not serialized)
   _lastMovieSource: null,
   _lastAnimeSource: null,
@@ -162,8 +161,43 @@ export function clearFavorites(): void {
 }
 
 // ── Continue Watching ─────────────────
+function readWatchingHistory(): ContinueWatchingMap | null {
+  let raw: string | null
+  try {
+    raw = localStorage.getItem(LS_WATCHING_KEY)
+  } catch {
+    return null
+  }
+
+  try {
+    const stored = JSON.parse(raw || '{}')
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {}
+    return Object.fromEntries(Object.entries(stored as ContinueWatchingMap).filter(([key, item]) =>
+      item?.id === key && typeof item.title === 'string' &&
+      ['movie', 'tv', 'anime'].includes(item.media_type) &&
+      (Number.isSafeInteger(item.tmdbId) || (item.tmdbId == null && item.media_type === 'anime' && /^\d+$/.test(key))) &&
+      (item.poster_path == null || typeof item.poster_path === 'string') &&
+      (item.watchedAt == null || Number.isFinite(item.watchedAt)) &&
+      (item.episode == null || Number.isInteger(item.episode)) &&
+      (item.season == null || Number.isInteger(item.season))
+    ))
+  } catch {
+    return {}
+  }
+}
+
+function writeWatchingHistory(data: ContinueWatchingMap): boolean {
+  try {
+    localStorage.setItem(LS_WATCHING_KEY, JSON.stringify(data))
+  } catch {
+    return false
+  }
+  window.dispatchEvent(new Event('storage'))
+  return true
+}
+
 export function getContinueWatching(): ContinueWatchingItem[] {
-  const data = JSON.parse(localStorage.getItem(LS_WATCHING_KEY) || '{}') as ContinueWatchingMap
+  const data = readWatchingHistory() ?? {}
   // Return sorted by last watched (most recent first), limit 20
   return Object.values(data)
     .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
@@ -171,21 +205,20 @@ export function getContinueWatching(): ContinueWatchingItem[] {
 }
 
 export function saveContinueWatching(item: ContinueWatchingItem): void {
-  const data = JSON.parse(localStorage.getItem(LS_WATCHING_KEY) || '{}') as ContinueWatchingMap
+  const data = readWatchingHistory()
+  if (!data) return
   data[item.id] = {
     ...item,
     watchedAt: Date.now(),
   }
-  localStorage.setItem(LS_WATCHING_KEY, JSON.stringify(data))
-  window.dispatchEvent(new Event('storage'))
+  writeWatchingHistory(data)
 }
 
 export function removeFromContinueWatching(id: string): boolean {
-  const data = JSON.parse(localStorage.getItem(LS_WATCHING_KEY) || '{}') as ContinueWatchingMap
-  if (data[id]) {
+  const data = readWatchingHistory()
+  if (data?.[id]) {
     delete data[id]
-    localStorage.setItem(LS_WATCHING_KEY, JSON.stringify(data))
-    window.dispatchEvent(new Event('storage'))
+    if (!writeWatchingHistory(data)) return false
     
     // Also remove the corresponding source preferences if this is a TV series or anime
     if (id.startsWith('tv-')) {

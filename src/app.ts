@@ -34,6 +34,7 @@ import {
   openAnime,
   openAnimeEpisodes,
   openSeason,
+  cancelSeasonResume,
   updateAllFavIcons,
   setupParallax,
   refreshContinueWatchingRow,
@@ -128,7 +129,8 @@ let handlingRoute = false
 let categoryOriginId: string | null = null
 function showView(name: ViewName, onPlayerExit?: () => void): Promise<void> {
   const current = Object.entries(views).find(([, el]) => el.classList.contains('active'))?.[0]
-  if (current === 'detail' && name !== 'detail') cancelDetailRequest()
+  if (name !== 'detail') cancelDetailRequest()
+  if (name !== 'episodes') cancelSeasonResume()
   if (name !== 'category' && (current === 'category' || isCategoryOpening())) {
     if (name === 'detail' && current === 'category') categoryOriginId = getCurrentCategoryId()
     suspendCategory()
@@ -337,10 +339,13 @@ function updateMobileNavActive(activeBtn: HTMLElement | null): void {
 // ═══════════════════════════════════════
 const THEME_KEY = 'kiroshi_theme'
 
-function getPreferredTheme(): 'dark' | 'light' {
-  const stored = localStorage.getItem(THEME_KEY)
-  if (stored === 'light' || stored === 'dark') return stored
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+function getStoredTheme(): 'dark' | 'light' | null {
+  try {
+    const stored = localStorage.getItem(THEME_KEY)
+    return stored === 'light' || stored === 'dark' ? stored : null
+  } catch {
+    return null
+  }
 }
 
 function applyTheme(theme: 'dark' | 'light'): void {
@@ -349,11 +354,15 @@ function applyTheme(theme: 'dark' | 'light'): void {
   } else {
     document.documentElement.removeAttribute('data-theme')
   }
-  localStorage.setItem(THEME_KEY, theme)
+  try {
+    localStorage.setItem(THEME_KEY, theme)
+  } catch {
+    // The selected theme still applies when browser storage is unavailable.
+  }
 }
 
 // Apply theme on boot
-applyTheme(getPreferredTheme())
+applyTheme(getStoredTheme() ?? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
 
 // Theme toggle button
 document.getElementById('themeToggle')?.addEventListener('click', () => {
@@ -364,7 +373,7 @@ document.getElementById('themeToggle')?.addEventListener('click', () => {
 
 // Listen for system theme changes
 window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
-  if (!localStorage.getItem(THEME_KEY)) {
+  if (!getStoredTheme()) {
     applyTheme(e.matches ? 'light' : 'dark')
   }
 })

@@ -101,6 +101,33 @@ describe('state.ts', () => {
   })
 
   describe('Continue Watching', () => {
+    const movie = { id: '1', tmdbId: 1, title: 'Movie', media_type: 'movie' as const, watchedAt: 1 }
+
+    it.each(['{', 'null', '[]'])('recovers from invalid history %s on the next save', raw => {
+      localStorageStore.kiroshi_watching = raw
+      expect(getContinueWatching()).toEqual([])
+      saveContinueWatching(movie)
+      expect(getContinueWatching()[0]?.id).toBe(movie.id)
+    })
+
+    it('keeps valid titles when another saved entry is damaged', () => {
+      localStorageStore.kiroshi_watching = JSON.stringify({
+        1: movie, bad: null, broken: { ...movie, id: 'broken', poster_path: 123 },
+      })
+      expect(getContinueWatching()).toEqual([movie])
+    })
+
+    it('leaves saved history intact when the read or write fails', () => {
+      localStorageStore.kiroshi_watching = JSON.stringify({ 1: movie })
+      localStorageMock.getItem.mockImplementationOnce(() => { throw new Error('Unavailable') })
+      saveContinueWatching({ ...movie, id: '2' })
+      expect(localStorageMock.setItem).not.toHaveBeenCalled()
+      localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('Full') })
+      saveContinueWatching({ ...movie, id: '2' })
+      expect(getContinueWatching()).toEqual([movie])
+      expect(window.dispatchEvent).not.toHaveBeenCalled()
+    })
+
     it('returns empty array when no items exist', () => {
       expect(getContinueWatching()).toEqual([])
     })

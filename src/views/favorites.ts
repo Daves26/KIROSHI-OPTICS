@@ -52,15 +52,9 @@ export function goHome(): void {
   const homeView = dom.homeRows?.closest('.view')
   const isHomeActive = homeView?.classList.contains(CLASSES.VIEW_ACTIVE)
   
-  if (isHomeActive) {
-    clearSearchState()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    refreshContinueWatchingRow()
-  } else {
-    clearSearchState()
-    onShowView('home')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  clearSearchState()
+  onShowView('home')
+  if (isHomeActive) refreshContinueWatchingRow()
 }
 
 function clearSearchState(): void {

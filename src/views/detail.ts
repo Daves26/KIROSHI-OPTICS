@@ -2,7 +2,7 @@ import { CLASSES, IMG_BASE } from '../constants.js'
 import { tmdb } from '../api.js'
 import { getAnimeDetail } from '../anilist.js'
 import { state, isFavorite, toggleFavorite } from '../state.js'
-import type { MediaType, TmdbDetailResponse, AniListDetailResponse, MediaItem, TmdbMedia } from '../types.js'
+import type { MediaType, TmdbDetailResponse, AniListDetailResponse, MediaItem, PendingTvResume, TmdbMedia, TmdbSearchResponse } from '../types.js'
 import { escHtml } from './utils.js'
 import { buildDetailSkeleton } from './ui.js'
 import { dom, onShowView, onOpenAnimeEpisodes, onOpenAnimeEpisode, onOpenSeason } from './context.js'
@@ -139,7 +139,7 @@ export function showAnimeDetail(data: AniListDetailResponse): void {
 // DETAIL VIEW (Series / Movies)
 // ═══════════════════════════════════════
 
-export async function openDetail(id: number, type: MediaType): Promise<void> {
+export async function openDetail(id: number, type: MediaType, resume?: PendingTvResume): Promise<void> {
   const request = ++detailRequest
   state.currentSerieId = id
   state.currentSerieType = type === 'anime' ? null : type
@@ -157,33 +157,25 @@ export async function openDetail(id: number, type: MediaType): Promise<void> {
   onShowView('detail')
 
   try {
-    const [mainData, castData, similarData] = await Promise.all([
-      tmdb<TmdbDetailResponse>(`/${type}/${id}`),
-      tmdb<any>(`/${type}/${id}/credits`),
-      tmdb<any>(`/${type}/${id}/similar`),
-    ])
+    const path = `/${type}/${id}`
+    const mainData = await tmdb<TmdbDetailResponse>(path)
     if (request !== detailRequest) return
 
-    state._castData = castData.cast?.slice(0, 12) || []
-    state._similarData = similarData.results || []
-
     if (type === 'tv') {
-      state._totalSeasons = (mainData as any).number_of_seasons ?? null
+      state._totalSeasons = mainData.number_of_seasons ?? null
       showSeriesDetail(mainData)
-
-      if (state.pendingTvResume) {
-        const { season, episode, title } = state.pendingTvResume
-        state.pendingTvResume = null
-        requestAnimationFrame(() => {
-          onOpenSeason(season, title, episode)
-        })
-      }
     } else {
       showMovieDetail(mainData)
     }
 
     dom.detailContent!.classList.remove('loading')
 
+    loadDetailExtras(path)
+    if (type === 'tv' && resume) {
+      requestAnimationFrame(() => {
+        if (request === detailRequest) onOpenSeason(resume.season, resume.title, resume.episode)
+      })
+    }
     window.dispatchEvent(new CustomEvent('detailloaded', { detail: { id, type } }))
   } catch (e: any) {
     if (request !== detailRequest) return
@@ -191,6 +183,34 @@ export async function openDetail(id: number, type: MediaType): Promise<void> {
     dom.detailContent!.classList.remove('loading')
     showDetailError(e)
   }
+}
+
+function loadDetailExtras(path: string): void {
+  // This node belongs to this title and is replaced when another detail opens.
+  const anchor = dom.detailContent!.lastElementChild!
+  void tmdb<NonNullable<TmdbDetailResponse['credits']>>(`${path}/credits`).then(({ cast }) => {
+    if (!cast?.length || anchor.parentElement !== dom.detailContent) return
+    anchor.insertAdjacentHTML('afterend', `
+      <div class="cast-section">
+        <h3 class="section-subtitle">Cast</h3>
+        <div class="cast-grid">
+          ${cast.slice(0, 8).map(c => `
+            <div class="cast-card">
+              ${c.profile_path ? `<img src="${IMG_BASE}/w185${c.profile_path}" alt="${escHtml(c.name)}" loading="lazy" />` : '<div class="cast-no-img">👤</div>'}
+              <div class="cast-name">${escHtml(c.name)}</div>
+              <div class="cast-role">${escHtml(c.character || '')}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `)
+  }).catch(() => { /* Credits are optional. */ })
+
+  void tmdb<TmdbSearchResponse>(`${path}/similar`).then(({ results }) => {
+    if (results?.length && anchor.parentElement === dom.detailContent) {
+      appendSimilarRow(results, 'More Like This')
+    }
+  }).catch(() => { /* Recommendations are optional. */ })
 }
 
 export function showSeriesDetail(data: TmdbDetailResponse): void {
@@ -209,8 +229,6 @@ export function showSeriesDetail(data: TmdbDetailResponse): void {
   const genres = (data.genres || []).map(g => g.name).join(' · ')
   const seasons = (data.seasons || []).filter(s => s.season_number > 0)
   const totalEpisodes = data.number_of_episodes ?? seasons.reduce((sum, s) => sum + s.episode_count, 0)
-  const cast = (state as any)._castData ?? []
-  const similar = (state as any)._similarData ?? []
 
   dom.detailContent!.innerHTML = `
     <div class="movie-detail">
@@ -243,20 +261,6 @@ export function showSeriesDetail(data: TmdbDetailResponse): void {
       <h3 class="section-subtitle">Seasons</h3>
       <div class="seasons-grid-scroll" id="seasonsGrid"></div>
     </div>
-    ${cast.length > 0 ? `
-      <div class="cast-section">
-        <h3 class="section-subtitle">Cast</h3>
-        <div class="cast-grid">
-          ${cast.slice(0, 8).map((c: any) => `
-            <div class="cast-card">
-              ${c.profile_path ? `<img src="${IMG_BASE}/w185${c.profile_path}" alt="${escHtml(c.name)}" loading="lazy" />` : '<div class="cast-no-img">👤</div>'}
-              <div class="cast-name">${escHtml(c.name)}</div>
-              <div class="cast-role">${escHtml(c.character || '')}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    ` : ''}
   `
 
   document.getElementById('watchSeriesBtn')?.addEventListener('click', () => {
@@ -288,10 +292,6 @@ export function showSeriesDetail(data: TmdbDetailResponse): void {
     card.addEventListener('click', () => onOpenSeason(s.season_number, data.name ?? ''))
     grid.appendChild(card)
   })
-
-  if (similar.length > 0) {
-    appendSimilarRow(similar, 'More Like This')
-  }
 }
 
 export function showMovieDetail(data: TmdbDetailResponse): void {
@@ -309,8 +309,6 @@ export function showMovieDetail(data: TmdbDetailResponse): void {
   const runtime = data.runtime ? `${data.runtime} min` : ''
   const rating = data.vote_average ? `★ ${data.vote_average.toFixed(1)}` : ''
   const genres = (data.genres || []).map(g => g.name).join(' · ')
-  const cast = (state as any)._castData ?? []
-  const similar = (state as any)._similarData ?? []
 
   dom.detailContent!.innerHTML = `
     <div class="movie-detail">
@@ -339,20 +337,6 @@ export function showMovieDetail(data: TmdbDetailResponse): void {
         </div>
       </div>
     </div>
-    ${cast.length > 0 ? `
-      <div class="cast-section">
-        <h3 class="section-subtitle">Cast</h3>
-        <div class="cast-grid">
-          ${cast.slice(0, 8).map((c: any) => `
-            <div class="cast-card">
-              ${c.profile_path ? `<img src="${IMG_BASE}/w185${c.profile_path}" alt="${escHtml(c.name)}" loading="lazy" />` : '<div class="cast-no-img">👤</div>'}
-              <div class="cast-name">${escHtml(c.name)}</div>
-              <div class="cast-role">${escHtml(c.character || '')}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    ` : ''}
   `
 
   document.getElementById('watchMovieBtn')?.addEventListener('click', () => {
@@ -368,9 +352,6 @@ export function showMovieDetail(data: TmdbDetailResponse): void {
     )
   })
 
-  if (similar.length > 0) {
-    appendSimilarRow(similar, 'More Like This')
-  }
 }
 
 export function showDetailError(e: Error): void {

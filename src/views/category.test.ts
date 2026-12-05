@@ -83,6 +83,35 @@ describe('expanded category', () => {
     expect(document.getElementById('categoryGrid')?.textContent).not.toContain('Movie 1')
   })
 
+  it('keeps visible cards and keyboard focus as scrolling loads past 60 titles', async () => {
+    const grid = dom.categoryGrid!
+    grid.style.gridTemplateColumns = '160px 160px'
+    vi.stubGlobal('innerHeight', 720)
+    let offset = 0
+    vi.spyOn(grid, 'getBoundingClientRect').mockImplementation(() => ({ top: offset }) as DOMRect)
+    mocks.fetchPage.mockImplementation(async (_, page: number) => ({
+      items: Array.from({ length: 20 }, (_, i) => movie((page - 1) * 20 + i + 1)),
+      hasMore: page < 4,
+    }))
+
+    await openCategory('drama')
+    for (let page = 1; page <= 3; page++) {
+      // Move to the last row of the current page, then trigger infinite loading.
+      offset = -(page * 10 - 1) * 345
+      window.dispatchEvent(new Event('scroll'))
+      const selector = `[data-id="${page * 20}"] .card-open`
+      await vi.waitFor(() => expect(grid.querySelector(selector)).toBeTruthy())
+      const link = grid.querySelector<HTMLAnchorElement>(selector)!
+      link.focus()
+      FakeObserver.instances[FakeObserver.instances.length - 1]!.intersect()
+      await vi.waitFor(() => expect(grid.querySelector(`[data-id="${page * 20 + 1}"]`)).toBeTruthy())
+      expect(grid.querySelector(selector)).toBe(link)
+      expect(document.activeElement).toBe(link)
+    }
+    expect(window.scrollTo).not.toHaveBeenCalled()
+    expect(grid.querySelectorAll('.result-card').length).toBeLessThan(80)
+  })
+
   it('preserves loaded items and scroll position when returning from a detail', async () => {
     mocks.fetchPage.mockResolvedValueOnce({ items: [movie(1)], hasMore: true })
     openCategory('drama')

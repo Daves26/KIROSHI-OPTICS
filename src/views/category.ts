@@ -29,13 +29,13 @@ function disconnect(): void {
 
 function renderItems(): void {
   const grid = dom.categoryGrid!
-  if (items.length > 60) {
-    if (scroller) scroller.updateItems(items)
+  if (items.length) {
+    if (scroller) scroller.render()
     else scroller = createSearchVirtualScroller(grid, items, buildResultCard)
   } else {
     scroller?.destroy()
     scroller = null
-    grid.replaceChildren(...items.map(item => buildResultCard(item, true)))
+    grid.replaceChildren()
   }
 }
 

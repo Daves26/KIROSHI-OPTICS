@@ -157,7 +157,7 @@ export function buildContinueWatchingCard(item: ContinueWatchingItem): HTMLEleme
   const removeBtn = card.querySelector<HTMLButtonElement>('.remove-watching-btn')
   removeBtn?.addEventListener('click', (e) => {
     e.stopPropagation()
-    removeFromContinueWatching(item.id)
+    if (!removeFromContinueWatching(item.id)) return
     card.style.transform = 'scale(0.8)'
     card.style.opacity = '0'
     card.style.transition = 'transform 0.3s ease, opacity 0.3s ease'
@@ -170,8 +170,7 @@ export function buildContinueWatchingCard(item: ContinueWatchingItem): HTMLEleme
       state.pendingAnimeResume = { episodeIndex: epIdx, title }
       onOpenAnime(item.tmdbId || Number(item.id))
     } else if (isTV) {
-      state.pendingTvResume = { season: item.season || 1, episode: item.episode || 1, title }
-      onOpenDetail(item.tmdbId, 'tv')
+      onOpenDetail(item.tmdbId, 'tv', { season: item.season || 1, episode: item.episode || 1, title })
     } else {
       onOpenDetail(item.tmdbId, 'movie')
     }
