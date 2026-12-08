@@ -410,8 +410,8 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     return
   }
 
-  // Don't trigger shortcuts when typing in other inputs
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) {
+  // Let form controls, including options in an open select, handle their keys.
+  if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea')) {
     return
   }
 

@@ -1351,32 +1351,83 @@ html {
   font-size: 0.85rem;
 }
 .select-glass {
-  appearance: none;
-  background-color: var(--glass-bg);
-  color: var(--text);
-  border: 1px solid var(--glass-border);
-  padding: 6px 32px 6px 14px;
-  border-radius: 100px;
-  font-family: inherit;
-  font-size: 0.85rem;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  cursor: pointer;
-  outline: none;
-  transition: all 0.2s ease;
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22rgba(255,255,255,0.7)%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px top 50%;
-  background-size: 10px auto;
+  min-inline-size: 11rem;
+  min-block-size: 2.5rem;
+  border: var(--glass-border);
+  color-scheme: dark;
 }
-.select-glass:hover, .select-glass:focus {
-  background-color: var(--glass-bg-deep);
-  border-color: var(--glass-border-h);
-}
+
 .select-glass option {
-  background: #111;
-  color: #fff;
+  background: var(--bg-2);
+  color: var(--text);
 }
+
+:root[data-theme="light"] .select-glass {
+  color-scheme: light;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .select-glass,
+  .select-glass::picker(select) {
+    appearance: base-select;
+  }
+
+  .select-glass {
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  .select-glass::picker-icon {
+    color: var(--text-2);
+  }
+
+  .select-glass:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .select-glass::picker(select) {
+    inline-size: anchor-size(width);
+    max-block-size: min(20rem, 50dvh);
+    margin-block: 6px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    background: var(--bg-2);
+    color: var(--text);
+    border: var(--glass-border-h);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .select-glass option {
+    min-block-size: 2.75rem;
+    padding: 0.55rem 0.75rem;
+    background: transparent;
+    border-radius: var(--radius-sm);
+  }
+
+  .select-glass option:hover {
+    background: var(--glass-bg);
+  }
+
+  .select-glass option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .select-glass option:checked {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+
+  .select-glass option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--accent);
+  }
+}
+
 .ep-nav-wrap {
   display: flex;
   gap: 8px;
@@ -2271,11 +2322,6 @@ html {
   color: rgba(26,26,46,0.2);
 }
 
-:root[data-theme="light"] .select-glass option {
-  background: #fff;
-  color: #1a1a2e;
-}
-
 /* Light mode: better star rating contrast */
 :root[data-theme="light"] .result-rating {
   color: #B8860B; /* dark goldenrod — readable on light bg */
@@ -3069,13 +3115,11 @@ body {
   }
   .select-glass {
     flex: 1;
-    background-color: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: 100px;
-    padding: 8px 32px 8px 14px;
-    font-size: 0.85rem;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0.5rem 0.875rem;
+    background: var(--glass-bg);
+    border: var(--glass-border);
   }
   .ep-nav-wrap {
     width: 100%;
