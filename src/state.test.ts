@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { LS_SOURCE_KEY } from './constants'
 
 // Mock localStorage
 const localStorageStore: Record<string, string> = {}
@@ -217,9 +218,37 @@ describe('state.ts', () => {
       expect(getActiveSource()).toBe('111movies')
     })
 
-    it('sets and gets active source', () => {
+    it('persists the most recently selected source', () => {
       setActiveSource('vidsrc')
+      setActiveSource('vidnest')
+      expect(localStorageStore[LS_SOURCE_KEY]).toBe('vidnest')
+      expect(getActiveSource()).toBe('vidnest')
+      expect(getActiveSource(true)).toBe('vidnest')
+    })
+
+    it('restores the saved source and keeps it when anime needs a fallback', () => {
+      localStorageStore[LS_SOURCE_KEY] = 'vidsrc'
       expect(getActiveSource()).toBe('vidsrc')
+      expect(getActiveSource(true)).toBe('videasy')
+      expect(localStorageStore[LS_SOURCE_KEY]).toBe('vidsrc')
+      expect(getActiveSource()).toBe('vidsrc')
+    })
+
+    it('uses the default when a saved source is no longer registered', () => {
+      localStorageStore[LS_SOURCE_KEY] = 'constructor'
+      expect(getActiveSource()).toBe('111movies')
+    })
+
+    it('remembers the selection in the current session if storage cannot be written', () => {
+      localStorageStore[LS_SOURCE_KEY] = 'vidsrc'
+      localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('Storage unavailable') })
+
+      try {
+        setActiveSource('vidnest')
+        expect(getActiveSource()).toBe('vidnest')
+      } finally {
+        setActiveSource('vidsrc')
+      }
     })
   })
 })

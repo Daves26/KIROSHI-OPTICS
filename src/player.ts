@@ -4,7 +4,7 @@
 
 import type { ViewName, ContinueWatchingItem } from './types.js'
 import { SOURCES } from './constants.js'
-import { state, getActiveSource, setActiveSource, saveContinueWatching, setLastSourceForType, getLastSourceForType } from './state.js'
+import { state, getActiveSource, isRegisteredSource, setActiveSource, saveContinueWatching } from './state.js'
 import { showToast } from './toast.js'
 import { setPlayerTitle } from './router.js'
 
@@ -53,20 +53,6 @@ export function initPlayer(dom: PlayerDom): void {
   onShowView = dom.onShowView
 }
 
-/**
- * Sync the server select dropdown to reflect the currently active source
- */
-function syncServerSelect(): void {
-  try {
-    const activeSource = getActiveSource()
-    if (serverSelect && serverSelect.querySelector(`option[value="${activeSource}"]`)) {
-      serverSelect.value = activeSource
-    }
-  } catch {
-    // Ignore if serverSelect is not available
-  }
-}
-
 // ── Play Episode ──────────────────────
 export function playEpisode(idx: number, title: string | null = null): void {
   state.currentEpIndex = idx
@@ -76,21 +62,11 @@ export function playEpisode(idx: number, title: string | null = null): void {
     return
   }
 
-  // Restore last used source for movie/tv if available
-  const lastSource = getLastSourceForType('tv', state.currentSerieId ?? undefined)
-  if (lastSource && SOURCES[lastSource]) {
-    setActiveSource(lastSource)
-  }
-
-  const sourceKey = getActiveSource()
-  const source = SOURCES[sourceKey] ?? SOURCES['videasy']
+  const source = SOURCES[getActiveSource()]
   if (!source) {
     console.error('No video source available')
     return
   }
-
-  // Save this source preference for tv series
-  setLastSourceForType('tv', sourceKey, state.currentSerieId ?? undefined)
 
   const url = source.getTv(state.currentSerieId!, state.currentSeason!, ep.episode_number)
 
@@ -132,21 +108,11 @@ export function playEpisode(idx: number, title: string | null = null): void {
 
 // ── Play Movie ────────────────────────
 export function playMovie(id: number, title: string): void {
-  // Restore last used source for movie if available
-  const lastSource = getLastSourceForType('movie')
-  if (lastSource && SOURCES[lastSource]) {
-    setActiveSource(lastSource)
-  }
-
-  const sourceKey = getActiveSource()
-  const source = SOURCES[sourceKey] ?? SOURCES['videasy']
+  const source = SOURCES[getActiveSource()]
   if (!source) {
     console.error('No video source available')
     return
   }
-
-  // Save this source preference for movie
-  setLastSourceForType('movie', sourceKey)
 
   const url = source.getMovie(id)
 
@@ -183,39 +149,13 @@ export function playMovie(id: number, title: string): void {
 export function playAnime(idx: number, title: string | null = null): void {
   state.currentAnimeEpIndex = idx
   const epNum = idx + 1 // AniList uses 1-based episode numbers
-  let sourceKey = getActiveSource()
-  let source = SOURCES[sourceKey] ?? SOURCES['videasy']
-
-  // Restore last used anime source if available
-  const lastAnimeSource = getLastSourceForType('anime', state.currentAnimeId ?? undefined)
-  if (lastAnimeSource && SOURCES[lastAnimeSource]?.getAnime) {
-    sourceKey = lastAnimeSource
-    source = SOURCES[lastAnimeSource]
-    setActiveSource(sourceKey)
-  }
-
-  // Fallback: if current source doesn't support anime, find one that does
+  const source = SOURCES[getActiveSource(true)]
   if (!source?.getAnime) {
-    const animeSourceKey = Object.keys(SOURCES).find(k => SOURCES[k]?.getAnime)
-    if (animeSourceKey) {
-      sourceKey = animeSourceKey
-      source = SOURCES[animeSourceKey]!
-      setActiveSource(animeSourceKey)
-      showToast(`Switched to ${source.name} (anime source)`, 'info')
-    }
-  }
-
-  if (!source) {
     console.error('No anime source available')
     return
   }
 
-  // Save this source preference for anime
-  setLastSourceForType('anime', sourceKey, state.currentAnimeId ?? undefined)
-
-  const url = source.getAnime
-    ? source.getAnime(state.currentAnimeId!, epNum)
-    : `https://player.videasy.net/anime/${state.currentAnimeId}/${epNum}`
+  const url = source.getAnime(state.currentAnimeId!, epNum)
 
   const epTitle = title ?? state._currentAnimeTitle ?? 'Unknown'
   playerTitle.textContent = `Episode ${epNum}`
@@ -251,50 +191,24 @@ export function playAnime(idx: number, title: string | null = null): void {
 
 // ── Source switching ──────────────────
 
-/**
- * Validate that a source key exists in SOURCES
- */
-function isValidSource(key: string): boolean {
-  return key in SOURCES
+function isWatchingAnime(): boolean {
+  return state.currentAnimeEpIndex !== null && state.currentAnimeEpisodes.length > 0
 }
 
 /**
- * Safely switch video source with iframe cleanup
- * Does NOT call playEpisode/playMovie/playAnime to avoid source override
+ * Switch the current iframe and remember the selected source.
  */
 export function changeSource(newKey: string): void {
-  // Validate source exists
-  if (!isValidSource(newKey)) {
+  const source = isRegisteredSource(newKey) ? SOURCES[newKey] : undefined
+  if (!source) {
     console.error(`Invalid source key: ${newKey}`)
     showToast(`Error: Source "${newKey}" not found`, 'error')
     return
   }
 
-  setActiveSource(newKey)
-  
-  // Save this source preference for the current series/anime
-  if (state.currentAnimeId !== null) {
-    setLastSourceForType('anime', newKey, state.currentAnimeId)
-  } else if (state.currentSerieId !== null && state.currentSerieType === 'tv') {
-    setLastSourceForType('tv', newKey, state.currentSerieId)
-  } else {
-    // For movies, use the existing global preference
-    setLastSourceForType('movie', newKey)
-  }
-  const source = SOURCES[newKey]!
-  
-  // Clear iframe immediately to stop audio
-  playerFrame.src = ''
-
-  // Build URL directly based on current content type
-  let url: string | null = null
-  
-  if (state.currentAnimeEpIndex !== null && state.currentAnimeEpisodes.length > 0) {
-    // Anime
-    const epNum = state.currentAnimeEpIndex + 1
-    url = source.getAnime 
-      ? source.getAnime(state.currentAnimeId!, epNum)
-      : `https://player.videasy.net/anime/${state.currentAnimeId}/${epNum}`
+  let url: string | undefined
+  if (isWatchingAnime()) {
+    url = source.getAnime?.(state.currentAnimeId!, state.currentAnimeEpIndex! + 1)
   } else if (state.currentEpIndex !== null && state.currentEpisodes.length > 0) {
     // TV Episode
     const ep = state.currentEpisodes[state.currentEpIndex]
@@ -307,20 +221,20 @@ export function changeSource(newKey: string): void {
   }
   
   if (!url) {
-    showToast('No content to reload', 'warning')
+    serverSelect.value = getActiveSource(isWatchingAnime())
+    showToast('No compatible source found', 'warning')
     return
   }
   
-  // Load new source
+  setActiveSource(newKey)
   cancelPendingPlayback()
+  playerFrame.src = ''
   loadTimer = setTimeout(() => {
-    playerFrame.src = url!
+    playerFrame.src = url
     loadTimer = null
   }, 100)
 
-  // Sync dropdown to reflect the new source
-  syncServerSelect()
-
+  serverSelect.value = newKey
   showToast(`Switched to ${source.name}`, 'info')
 }
 
@@ -329,86 +243,15 @@ export function changeSource(newKey: string): void {
  * Cycles through all sources, skipping incompatible ones for anime
  */
 export function tryNextSource(): void {
-  const keys = Object.keys(SOURCES)
-  const currentKey = getActiveSource()
-  const currentIndex = keys.indexOf(currentKey)
-  
-  if (currentIndex === -1) {
-    console.error('Current source not found in SOURCES')
+  const animeOnly = isWatchingAnime()
+  const keys = Object.keys(SOURCES).filter(key => !animeOnly || SOURCES[key]?.getAnime)
+  const currentIndex = keys.indexOf(serverSelect.value || getActiveSource(animeOnly))
+  const nextKey = keys[(currentIndex + 1) % keys.length]
+  if (!nextKey) {
+    showToast('No compatible source found', 'warning')
     return
   }
-
-  let nextKey: string | undefined
-  let attempts = 0
-  const maxAttempts = keys.length
-
-  // Skip sources that don't support anime when watching anime
-  const isWatchingAnime = state.currentAnimeEpIndex !== null && state.currentAnimeEpisodes.length > 0
-
-  do {
-    const nextIndex = (currentIndex + attempts + 1) % keys.length
-    nextKey = keys[nextIndex]
-    attempts++
-
-    // If watching anime, skip sources without getAnime
-    if (isWatchingAnime && nextKey && !SOURCES[nextKey]?.getAnime) {
-      continue
-    }
-
-      // Found valid source
-      if (nextKey && isValidSource(nextKey)) {
-        setActiveSource(nextKey)
-        
-        // Save this source preference for the current series/anime
-        if (state.currentAnimeId !== null) {
-          setLastSourceForType('anime', nextKey, state.currentAnimeId)
-        } else if (state.currentSerieId !== null && state.currentSerieType === 'tv') {
-          setLastSourceForType('tv', nextKey, state.currentSerieId)
-        } else {
-          // For movies, use the existing global preference
-          setLastSourceForType('movie', nextKey)
-        }
-      const source = SOURCES[nextKey]!
-      
-      // Build URL directly
-      let url: string | null = null
-      
-      if (isWatchingAnime) {
-        const epNum = state.currentAnimeEpIndex! + 1
-        url = source.getAnime 
-          ? source.getAnime(state.currentAnimeId!, epNum)
-          : `https://player.videasy.net/anime/${state.currentAnimeId}/${epNum}`
-      } else if (state.currentEpIndex !== null && state.currentEpisodes.length > 0) {
-        const ep = state.currentEpisodes[state.currentEpIndex]
-        if (ep) {
-          url = source.getTv(state.currentSerieId!, state.currentSeason!, ep.episode_number)
-        }
-      } else if (state.currentSerieId) {
-        url = source.getMovie(state.currentSerieId)
-      }
-      
-      if (!url) {
-        showToast('No compatible source found', 'warning')
-        return
-      }
-      
-      // Clear iframe and reload
-      playerFrame.src = ''
-      cancelPendingPlayback()
-      loadTimer = setTimeout(() => {
-        playerFrame.src = url!
-        loadTimer = null
-      }, 100)
-
-      // Sync dropdown to reflect the new source
-      syncServerSelect()
-
-      showToast(`Switched to ${source.name}`, 'info')
-      return
-    }
-  } while (attempts < maxAttempts && nextKey)
-
-  showToast('No compatible source found', 'warning')
+  changeSource(nextKey)
 }
 
 // ── Navigation helpers ────────────────

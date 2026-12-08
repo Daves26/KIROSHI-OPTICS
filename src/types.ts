@@ -299,14 +299,6 @@ export interface AppState {
     relations?: Array<{ relationType: string; id: number; title: string; poster?: string; format: string }>;
     recommendations?: Array<{ id: number; title: string; poster?: string; format: string }>;
   };
-  // Source preferences by type
-  _lastMovieSource: string | null;
-  _lastAnimeSource: string | null;
-  // Source preferences by series ID
-  _lastTvSourceById: Record<number, string>;
-  _lastAnimeSourceById: Record<number, string>;
-  // Currently active source
-  _activeSource: string | null;
   // Player src saved before search (to restore after cancel)
   _playerSrcBeforeSearch: string;
   _totalSeasons: number | null;

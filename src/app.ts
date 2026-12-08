@@ -7,7 +7,7 @@
 import type { ViewName, ViewRefs, DomRefs } from './types.js'
 import { SOURCES, ROW_OBSERVER_MARGIN } from './constants.js'
 import { validateToken, clearCache } from './api.js'
-import { state, getActiveSource, setActiveSource } from './state.js'
+import { state, getActiveSource } from './state.js'
 import { initRouter, showView as displayView, savePlayerSrc, getLastPlayerSrc, parseRoute, routeForView } from './router.js'
 import {
   initPlayer,
@@ -182,7 +182,7 @@ initCategoryView()
 // ── Setup source selector ─────────────
 function populateSourceDropdown(showAnimeOnly: boolean = false): void {
   domRefs.serverSelect.innerHTML = ''
-  const activeSourceKey = getActiveSource()
+  const activeSourceKey = getActiveSource(showAnimeOnly)
   
   Object.entries(SOURCES).forEach(([key, src]) => {
     // Filter: if showAnimeOnly, only show sources with getAnime
@@ -192,22 +192,10 @@ function populateSourceDropdown(showAnimeOnly: boolean = false): void {
     opt.value = key
     opt.textContent = src.name
     
-    // Select the active source
-    if (key === activeSourceKey) {
-      opt.selected = true
-    }
+    opt.selected = key === activeSourceKey
     
     domRefs.serverSelect.appendChild(opt)
   })
-  
-  // If no option is selected (source was filtered out), select first available
-  if (!domRefs.serverSelect.value) {
-    const firstOption = domRefs.serverSelect.querySelector('option')
-    if (firstOption) {
-      firstOption.selected = true
-      setActiveSource(firstOption.value)
-    }
-  }
 }
 
 // Initial population (show all sources)
@@ -531,12 +519,6 @@ initErrorHandlers()
 
 // Initialize cleanup listeners
 initCleanup()
-
-// Periodically clean up orphaned source preferences
-import { clearOrphanedSourcePreferences } from './state.js'
-setInterval(() => {
-  clearOrphanedSourcePreferences();
-}, 5 * 60 * 1000); // Run every 5 minutes
 
 // Apple-style header scroll shadow
 const headerEl = document.querySelector('.header')!

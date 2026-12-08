@@ -113,6 +113,26 @@ export const SOURCES: SourcesMap = {
     name: 'VidSrc-Embed.ru',
     getMovie: (id: number | string): string => `https://vidsrc-embed.ru/embed/movie?tmdb=${id}`,
     getTv: (id: number | string, s: number, e: number): string => `https://vidsrc-embed.ru/embed/tv?tmdb=${id}&season=${s}&episode=${e}`
+  },
+  vidrift: {
+    name: 'VidRift',
+    getMovie: (id: number | string): string => `https://embed.vidrift.net/embed/movie/${id}`,
+    getTv: (id: number | string, s: number, e: number): string => `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`
+  },
+  vidora: {
+    name: 'Vidora',
+    getMovie: (id: number | string): string => `https://vidora.ac/movie/${id}`,
+    getTv: (id: number | string, s: number, e: number): string => `https://vidora.ac/tv/${id}/${s}/${e}`
+  },
+  '1src': {
+    name: '1src',
+    getMovie: (id: number | string): string => `https://www.1src.org/embed/movie/${id}`,
+    getTv: (id: number | string, s: number, e: number): string => `https://www.1src.org/embed/tv/${id}/${s}/${e}`
+  },
+  xpass: {
+    name: 'XPass',
+    getMovie: (id: number | string): string => `https://play.xpass.top/e/movie/${id}?autostart=true`,
+    getTv: (id: number | string, s: number, e: number): string => `https://play.xpass.top/e/tv/${id}/${s}/${e}?autostart=true`
   }
 } as const
 

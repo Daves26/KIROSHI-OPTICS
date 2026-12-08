@@ -9,7 +9,7 @@ import type {
   ContinueWatchingMap,
   FavoritesMap,
 } from './types.js'
-import { LS_FAVS_KEY, LS_WATCHING_KEY, DEFAULT_SOURCE } from './constants.js'
+import { DEFAULT_SOURCE, LS_FAVS_KEY, LS_SOURCE_KEY, LS_WATCHING_KEY, SOURCES } from './constants.js'
 
 // ── App State ─────────────────────────
 export const state: AppState = {
@@ -29,70 +29,42 @@ export const state: AppState = {
   currentAnimeEpIndex: null,
   // Pending resume (for Continue Watching)
   pendingAnimeResume: null, // { episodeIndex, title }
-  // Source preferences (internal, not serialized)
-  _lastMovieSource: null,
-  _lastAnimeSource: null,
-  _lastTvSourceById: {},
-  _lastAnimeSourceById: {},
-  _activeSource: null,
   _playerSrcBeforeSearch: '',
   _totalSeasons: null,
 }
 
 // ── Source Management ─────────────────
-export function getActiveSource(): string {
-  return state._activeSource ?? DEFAULT_SOURCE
+let unsavedSource: string | null = null
+
+export function isRegisteredSource(key: string | null): key is string {
+  return key !== null && Object.prototype.hasOwnProperty.call(SOURCES, key)
+}
+
+function readSavedSource(): string {
+  try {
+    const key = localStorage.getItem(LS_SOURCE_KEY)
+    if (isRegisteredSource(key)) return key
+  } catch {
+    // Playback can continue when browser storage is unavailable.
+  }
+  return DEFAULT_SOURCE
+}
+
+export function getActiveSource(animeOnly = false): string {
+  const preferred = unsavedSource ?? readSavedSource()
+  if (!animeOnly || SOURCES[preferred]?.getAnime) return preferred
+
+  return Object.keys(SOURCES).find(key => SOURCES[key]?.getAnime) ?? DEFAULT_SOURCE
 }
 
 export function setActiveSource(key: string): void {
-  state._activeSource = key
-}
+  if (!isRegisteredSource(key)) return
 
-/**
- * Get last used source for a specific content type and optionally series ID
- */
-export function getLastSourceForType(type: 'movie' | 'anime' | 'tv', seriesId?: number): string | null {
-  // If seriesId is provided, check for series-specific preferences first
-  if (seriesId !== undefined && seriesId !== null) {
-    if (type === 'tv' && state._lastTvSourceById[seriesId]) {
-      return state._lastTvSourceById[seriesId];
-    }
-    if (type === 'anime' && state._lastAnimeSourceById[seriesId]) {
-      return state._lastAnimeSourceById[seriesId];
-    }
-  }
-  
-  // Fall back to global preferences
-  if (type === 'movie') {
-    return state._lastMovieSource
-  }
-  if (type === 'anime') {
-    return state._lastAnimeSource
-  }
-  return null;
-}
-
-/**
- * Save last used source for a specific content type and optionally series ID
- */
-export function setLastSourceForType(type: 'movie' | 'anime' | 'tv', sourceKey: string, seriesId?: number): void {
-  // If seriesId is provided, save series-specific preference
-  if (seriesId !== undefined && seriesId !== null) {
-    if (type === 'tv') {
-      state._lastTvSourceById[seriesId] = sourceKey;
-      return;
-    }
-    if (type === 'anime') {
-      state._lastAnimeSourceById[seriesId] = sourceKey;
-      return;
-    }
-  }
-  
-  // Save global preference
-  if (type === 'movie') {
-    state._lastMovieSource = sourceKey
-  } else if (type === 'anime') {
-    state._lastAnimeSource = sourceKey
+  try {
+    localStorage.setItem(LS_SOURCE_KEY, key)
+    unsavedSource = null
+  } catch {
+    unsavedSource = key
   }
 }
 
@@ -216,63 +188,9 @@ export function saveContinueWatching(item: ContinueWatchingItem): void {
 
 export function removeFromContinueWatching(id: string): boolean {
   const data = readWatchingHistory()
-  if (data?.[id]) {
-    delete data[id]
-    if (!writeWatchingHistory(data)) return false
-    
-    // Also remove the corresponding source preferences if this is a TV series or anime
-    if (id.startsWith('tv-')) {
-      const seriesId = parseInt(id.replace('tv-', ''), 10);
-      if (!isNaN(seriesId) && state._lastTvSourceById[seriesId]) {
-        delete state._lastTvSourceById[seriesId];
-      }
-    } else if (id.startsWith('anime-')) {
-      const animeId = parseInt(id.replace('anime-', ''), 10);
-      if (!isNaN(animeId) && state._lastAnimeSourceById[animeId]) {
-        delete state._lastAnimeSourceById[animeId];
-      }
-    }
-    
-    return true
-  }
-  return false
-}
+  if (!data?.[id]) return false
 
-export function clearOrphanedSourcePreferences(): void {
-  // Get current continue watching items
-  const continueWatchingItems = getContinueWatching();
-  const validTvIds = new Set<number>();
-  const validAnimeIds = new Set<number>();
-  
-  // Extract valid series IDs from continue watching items
-  continueWatchingItems.forEach(item => {
-    if (item.id.startsWith('tv-')) {
-      const seriesId = parseInt(item.id.replace('tv-', ''), 10);
-      if (!isNaN(seriesId)) {
-        validTvIds.add(seriesId);
-      }
-    } else if (item.id.startsWith('anime-')) {
-      const animeId = parseInt(item.id.replace('anime-', ''), 10);
-      if (!isNaN(animeId)) {
-        validAnimeIds.add(animeId);
-      }
-    }
-  });
-  
-  // Remove orphaned TV source preferences
-  Object.keys(state._lastTvSourceById).forEach(seriesIdStr => {
-    const seriesId = parseInt(seriesIdStr, 10);
-    if (!validTvIds.has(seriesId)) {
-      delete state._lastTvSourceById[seriesId];
-    }
-  });
-  
-  // Remove orphaned anime source preferences
-  Object.keys(state._lastAnimeSourceById).forEach(animeIdStr => {
-    const animeId = parseInt(animeIdStr, 10);
-    if (!validAnimeIds.has(animeId)) {
-      delete state._lastAnimeSourceById[animeId];
-    }
-  });
+  delete data[id]
+  return writeWatchingHistory(data)
 }
 
