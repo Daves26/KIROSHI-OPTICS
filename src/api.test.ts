@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getCached, setCache, clearCache, validateToken, tmdb } from './api'
 
-// Mock Vite's import.meta.env before importing api module
-vi.stubGlobal('import', {
-  meta: { env: { VITE_TMDB_ACCESS_TOKEN: 'test-token', DEV: false, PROD: false } }
+// Set the test token before the API module reads it from import.meta.env.
+vi.hoisted(() => {
+  vi.stubEnv('VITE_TMDB_ACCESS_TOKEN', 'test-token')
 })
 
 // Mock localStorage using vi.fn() properly
@@ -21,10 +22,9 @@ global.localStorage = localStorageMock as Storage
 const fetchMock = vi.fn()
 global.fetch = fetchMock
 
-// We need to import after mocks are set up
-import { getCached, setCache, clearCache, validateToken, tmdb } from './api'
-
 describe('api.ts', () => {
+  afterAll(() => vi.unstubAllEnvs())
+
   beforeEach(() => {
     localStorageMock.clear()
     fetchMock.mockReset()
