@@ -1,85 +1,42 @@
-import { CLASSES } from '../constants.js'
-import { getFavorites, removeFromFavorites, state, isFavorite } from '../state.js'
-import type { MediaItem } from '../types.js'
+import { getFavorites, removeFromFavorites } from '../state.js'
 import { dom, onShowView } from './context.js'
-import { buildResultCard } from './components.js'
-import { refreshContinueWatchingRow } from './home.js'
+import { addRemoveButton, buildResultCard } from './components.js'
 import { resetSearchSession } from './search.js'
+import { icon } from './ui.js'
+import { showToast } from '../toast.js'
 
-// ═══════════════════════════════════════
-// FAVORITES VIEW
-// ═══════════════════════════════════════
-
-export function openFavs(): void {
-  dom.favsGrid!.innerHTML = ''
-  const favs = Object.values(getFavorites())
-
-  if (favs.length === 0) {
-    dom.favsGrid!.innerHTML = '<p style="color:var(--text-3);grid-column:1/-1;text-align:center;padding:64px 0">Your watchlist is empty.<br>Add movies and series to keep track.</p>'
-    onShowView('favs')
+export function renderFavorites(): void {
+  const grid = dom.favsGrid!
+  const favorites = getFavorites()
+  if (!Object.keys(favorites).length) {
+    grid.innerHTML = `<div class="empty" role="status">${icon('heart')}
+      <h2>Your watchlist is empty</h2><p>Save a movie, series or anime to find it here.</p></div>`
     return
   }
 
-  favs.forEach(item => {
-    const card = buildResultCard(item as MediaItem)
-    const heartBtn = card.querySelector(`.${CLASSES.FAV_BTN}`)
-    if (heartBtn) (heartBtn as HTMLElement).style.display = 'none'
-
-    const removeBtn = document.createElement('button')
-    removeBtn.className = 'remove-btn'
-    removeBtn.setAttribute('aria-label', 'Remove from watchlist')
-    removeBtn.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-      </svg>
-    `
-    removeBtn.addEventListener('click', (e) => {
-      e.stopPropagation()
-      removeFromFavorites(item)
-      card.style.transform = 'scale(0.8) opacity(0)'
-      card.style.transition = 'transform 0.3s ease, opacity 0.3s ease'
-      setTimeout(() => card.remove(), 300)
+  // Keep existing links, images and keyboard focus when a title is removed.
+  const existing = new Set<string>()
+  for (const card of grid.querySelectorAll<HTMLElement>(':scope > *')) {
+    const key = card.dataset.key
+    if (key && favorites[key]) existing.add(key)
+    else card.remove()
+  }
+  for (const [key, item] of Object.entries(favorites)) {
+    if (existing.has(key)) continue
+    const card = buildResultCard(item, true)
+    card.dataset.key = key
+    addRemoveButton(card, `Remove ${item.title} from watchlist`, () => {
+      try {
+        removeFromFavorites(item)
+      } catch {
+        showToast('Unable to remove the title. Check browser storage and try again.', 'error')
+      }
     })
-
-    card.style.position = 'relative'
-    card.appendChild(removeBtn)
-    dom.favsGrid!.appendChild(card)
-  })
-  onShowView('favs')
+    grid.append(card)
+  }
 }
 
 export function goHome(): void {
-  const homeView = dom.homeRows?.closest('.view')
-  const isHomeActive = homeView?.classList.contains(CLASSES.VIEW_ACTIVE)
-  
-  clearSearchState()
-  onShowView('home')
-  if (isHomeActive) refreshContinueWatchingRow()
-}
-
-function clearSearchState(): void {
   resetSearchSession()
-  dom.searchInput!.value = ''
-  ;(dom.clearBtn as HTMLElement).classList.remove('visible')
-  dom.searchResults?.classList.add(CLASSES.HIDDEN)
-  dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-  dom.heroText?.classList.remove(CLASSES.HIDDEN)
-  dom.resultsGrid!.innerHTML = ''
-  state.searchQuery = ''
-}
-
-// ═══════════════════════════════════════
-// FAV ICON UPDATER
-// ═══════════════════════════════════════
-
-export function updateAllFavIcons(): void {
-  document.querySelectorAll(`.${CLASSES.RESULT_CARD}`).forEach(card => {
-    const id = (card as any).dataset.id
-    const mediaType = (card as HTMLElement).dataset.mediaType as MediaItem['media_type'] | undefined
-    if (id && mediaType) {
-      const isFav = isFavorite({ id: Number(id), media_type: mediaType })
-      const btn = (card as HTMLElement).querySelector(`.${CLASSES.FAV_BTN}`)
-      if (btn) btn.classList.toggle(CLASSES.FAV_ACTIVE, isFav)
-    }
-  })
+  onShowView('home')
 }

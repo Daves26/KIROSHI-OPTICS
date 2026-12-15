@@ -4,7 +4,7 @@ import { searchAnime as searchAnimeFromAnilist } from '../anilist.js'
 import { state } from '../state.js'
 import { debounce, normalizeTitle } from './utils.js'
 import { buildSkeletonCard } from './ui.js'
-import { dom, onShowView } from './context.js'
+import { dom, onOpenAnime, onOpenDetail, onShowView } from './context.js'
 import { buildResultCard } from './components.js'
 import { createSearchVirtualScroller, type VirtualScroller } from '../virtualScroller.js'
 import type { ViewName } from '../types.js'
@@ -41,37 +41,31 @@ function invalidateSearch(): void {
 
 // Track the view that was active before search started
 let previousViewBeforeSearch: ViewName | null = null
-let previousScrollPosBeforeSearch: number = 0
-let searchTrackingActive = false
-let viewSavedForCurrentSearch = false
+let previousScrollPosBeforeSearch = 0
+let pendingInput = 0
 
-/**
- * Set the view to restore when search is cancelled
- */
-export function setPreviousViewBeforeSearch(view: ViewName | null, scrollPos: number = 0): void {
-  previousViewBeforeSearch = view
-  previousScrollPosBeforeSearch = scrollPos
+// A new selection replaces the detail/episode state we could previously return to.
+export function leaveSearch(openingTitle: boolean): void {
+  pendingInput++
+  if (dom.searchInput && dom.searchInput.value.trim() !== state.searchQuery) {
+    dom.searchInput.value = state.searchQuery
+    dom.clearBtn?.classList.toggle('visible', !!state.searchQuery)
+  }
+  if (openingTitle && previousViewBeforeSearch && ['detail', 'episodes', 'player'].includes(previousViewBeforeSearch)) {
+    previousViewBeforeSearch = 'home'
+    previousScrollPosBeforeSearch = 0
+  }
 }
 
-/**
- * Get the current previous view before search
- */
-export function getPreviousViewBeforeSearch(): ViewName | null {
-  return previousViewBeforeSearch
-}
-
-/**
- * Check if search tracking is currently active
- */
 export function getIsSearchTrackingActive(): boolean {
-  return searchTrackingActive
+  return previousViewBeforeSearch !== null
 }
 
-export function deduplicateSearchResults(
-  tmdbItems: any[],
-  animeItems: any[]
-): any[] {
-  const seen = new Map<string, any>()
+function deduplicateSearchResults(
+  tmdbItems: TmdbMedia[],
+  animeItems: NormalizedAnime[]
+): SearchItem[] {
+  const seen = new Map<string, SearchItem>()
   const seenTitles = new Set<string>()
 
   // 1. Process TMDB items: allow multiple IDs for the same title
@@ -80,7 +74,7 @@ export function deduplicateSearchResults(
     if (!titleKey) continue
 
     // Key includes ID to allow different versions (remakes, etc.)
-    const uniqueKey = `tmdb_${item.id}`
+    const uniqueKey = `${item.media_type}_${item.id}`
     seen.set(uniqueKey, item)
     seenTitles.add(titleKey)
   }
@@ -102,52 +96,30 @@ export function deduplicateSearchResults(
   return Array.from(seen.values())
 }
 
-// ═══════════════════════════════════════
-// SEARCH
-// ═══════════════════════════════════════
-
-/**
- * Get the current active view name
- */
-function getCurrentView(): ViewName {
-  // Check which view is currently active
-  const views = ['home', 'category', 'detail', 'episodes', 'player', 'favs'] as ViewName[]
-  for (const view of views) {
-    const el = document.getElementById(`${view === 'favs' ? 'favs' : view}View`)
-    if (el && el.classList.contains('active')) {
-      return view
-    }
+export function searchFor(q: string): void {
+  if (!getIsSearchTrackingActive()) {
+    previousViewBeforeSearch = (document.querySelector('.view.active')?.id.replace(/View$/, '') || 'home') as ViewName
+    previousScrollPosBeforeSearch = window.scrollY
+    if (previousViewBeforeSearch === 'player') state._playerSrcBeforeSearch = dom.playerFrame?.src || ''
   }
-  return 'home'
+  dom.searchInput!.value = q
+  dom.clearBtn?.classList.add('visible')
+  void doSearch(q)
 }
 
 export function setupSearch(): void {
-  const handleInput = debounce((q: string) => {
-    if (q !== dom.searchInput?.value.trim()) return
-    if (!q) {
-      dom.searchResults?.classList.add(CLASSES.HIDDEN)
-      dom.resultsGrid!.innerHTML = ''
-      restorePreviousView()
-      return
-    }
-    // Save view before first doSearch call for this search session
-    if (!viewSavedForCurrentSearch) {
-      searchTrackingActive = true
-      previousViewBeforeSearch = getCurrentView()
-      previousScrollPosBeforeSearch = window.scrollY
-      if (previousViewBeforeSearch === 'player') {
-        state._playerSrcBeforeSearch = dom.playerFrame?.src || ''
-      }
-      viewSavedForCurrentSearch = true
-    }
-    doSearch(q, 1)
+  const handleInput = debounce((q: string, id: number) => {
+    if (id === pendingInput && q === dom.searchInput?.value.trim()) searchFor(q)
   }, SEARCH_DEBOUNCE_MS)
 
   dom.searchInput?.addEventListener('input', () => {
     const q = dom.searchInput!.value.trim()
-    ;(dom.clearBtn as HTMLElement)?.classList.toggle('visible', q.length > 0)
-    invalidateSearch()
-    handleInput(q)
+    if (!q) {
+      cancelSearch()
+      return
+    }
+    dom.clearBtn?.classList.add('visible')
+    handleInput(q, ++pendingInput)
   })
 
   dom.clearBtn?.addEventListener('click', () => {
@@ -155,110 +127,75 @@ export function setupSearch(): void {
   })
 
   dom.loadMoreBtn?.addEventListener('click', () => {
-    if (!searchBusy) void doSearch(state.searchQuery, state.searchPage + 1, true)
+    if (!searchBusy && state.searchQuery === dom.searchInput?.value.trim()) void doSearch(state.searchQuery, state.searchPage + 1, true)
   })
 }
 
-/**
- * Restore the previously saved view after search is cancelled/cleared
- */
-function restorePreviousView(): void {
-  const viewToRestore = previousViewBeforeSearch
-  const scrollToRestore = previousScrollPosBeforeSearch
-
-  // Reset tracking state
-  searchTrackingActive = false
-  viewSavedForCurrentSearch = false
-  previousViewBeforeSearch = null
-  previousScrollPosBeforeSearch = 0
-
-  if (viewToRestore === 'home') {
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-    window.scrollTo({ top: scrollToRestore, behavior: 'instant' as ScrollBehavior })
-  } else if (viewToRestore === 'detail' || viewToRestore === 'episodes') {
-    onShowView(viewToRestore)
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-  } else if (viewToRestore === 'favs') {
-    onShowView('favs')
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-  } else if (viewToRestore === 'category' && state.currentCategoryId) {
-    openCategory(state.currentCategoryId)
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-  } else if (viewToRestore === 'player') {
-    onShowView('player')
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-    const playerSrc = state._playerSrcBeforeSearch || getLastPlayerSrc()
-    if (playerSrc && dom.playerFrame) {
-      dom.playerFrame.src = playerSrc
-    }
-  } else {
-    // No previous view saved — just show home content
-    dom.homeRows?.classList.remove(CLASSES.HIDDEN)
-    dom.heroText?.classList.remove(CLASSES.HIDDEN)
-  }
-}
-
-/**
- * Cancel search and restore previous view
- */
 export function cancelSearch(): void {
-  invalidateSearch()
-  dom.searchInput!.value = ''
-  ;(dom.clearBtn as HTMLElement).classList.remove('visible')
-  dom.searchResults?.classList.add(CLASSES.HIDDEN)
-  dom.resultsGrid!.innerHTML = ''
-  restorePreviousView()
+  const previous = previousViewBeforeSearch
+  const top = previousScrollPosBeforeSearch
+  const showingResults = dom.homeRows?.closest('.view')?.classList.contains('active')
+  resetSearchSession()
+  if (!showingResults || !previous) return
+  if (previous === 'category' && state.currentCategoryId) {
+    openCategory(state.currentCategoryId)
+    return
+  }
+  if (previous === 'detail' && dom.detailContent?.getAttribute('aria-busy') === 'true') {
+    if (state.currentAnimeId) onOpenAnime(state.currentAnimeId)
+    else if (state.currentSerieType && state.currentSerieId) onOpenDetail(state.currentSerieId, state.currentSerieType)
+    return
+  }
+  void Promise.resolve(onShowView(previous)).then(() => {
+    if (!document.getElementById(`${previous}View`)?.classList.contains('active')) return
+    window.scrollTo({ top, behavior: 'instant' })
+    const src = state._playerSrcBeforeSearch || getLastPlayerSrc()
+    if (previous === 'player' && src && dom.playerFrame) dom.playerFrame.src = src
+  })
 }
 
 export function resetSearchSession(): void {
+  pendingInput++
   invalidateSearch()
-  searchTrackingActive = false
-  viewSavedForCurrentSearch = false
   previousViewBeforeSearch = null
   previousScrollPosBeforeSearch = 0
   state.searchQuery = ''
-}
-
-/**
- * Check if search is currently active (has results showing)
- */
-export function isSearchActive(): boolean {
-  return !dom.searchResults?.classList.contains(CLASSES.HIDDEN)
+  dom.searchInput!.value = ''
+  dom.clearBtn?.classList.remove('visible')
+  dom.searchResults?.classList.add(CLASSES.HIDDEN)
+  dom.homeRows?.classList.remove(CLASSES.HIDDEN)
+  dom.hero?.classList.remove(CLASSES.HIDDEN)
+  dom.resultsGrid!.replaceChildren()
 }
 
 export async function doSearch(query: string, page: number = 1, append: boolean = false): Promise<void> {
   if (append && (searchBusy || query !== state.searchQuery)) return
   if (!append) invalidateSearch()
   const version = searchVersion
+  dom.resultsGrid!.setAttribute('aria-busy', 'true')
   searchBusy = true
   if (dom.loadMoreBtn) (dom.loadMoreBtn as HTMLButtonElement).disabled = true
   if (!append) {
-    const focusedEl = document.activeElement
+    state.searchQuery = query
     onShowView('home')
-    if (focusedEl === dom.searchInput) {
-      requestAnimationFrame(() => dom.searchInput?.focus({ preventScroll: true }))
-    }
-    dom.resultsGrid!.innerHTML = ''
+    dom.resultsTitle!.textContent = `“${query}”`
+    dom.resultsCount!.textContent = 'Searching…'
+    dom.loadMoreBtn!.textContent = 'Load more'
+    dom.resultsGrid!.replaceChildren()
     for (let i = 0; i < SKELETON_COUNT_SEARCH; i++) {
       dom.resultsGrid!.appendChild(buildSkeletonCard())
     }
     dom.searchResults?.classList.remove(CLASSES.HIDDEN)
     dom.homeRows?.classList.add(CLASSES.HIDDEN)
-    dom.heroText?.classList.add(CLASSES.HIDDEN)
+    dom.hero?.classList.add(CLASSES.HIDDEN)
   }
-  state.searchQuery = query
 
   try {
     const [tmdbResult, animeResult] = await Promise.allSettled([
       tmdbHasMore ? tmdb<TmdbSearchResponse>('/search/multi', { query, page: tmdbPage + 1, include_adult: false }) : Promise.resolve(null),
       animeHasMore ? searchAnimeFromAnilist(query, animePage + 1) : Promise.resolve(null),
     ])
-    if (version !== searchVersion || query !== dom.searchInput?.value.trim()) return
+    if (version !== searchVersion) return
 
     let tmdbItems: TmdbMedia[] = []
     let animeItems: NormalizedAnime[] = []
@@ -280,37 +217,40 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     const succeeded = tmdbResult.status === 'fulfilled' && !!tmdbResult.value || animeResult.status === 'fulfilled' && !!animeResult.value
     if (failed && !succeeded && searchItems.length === 0) {
       showSearchError()
-      dom.loadMore?.classList.remove(CLASSES.HIDDEN)
       return
     }
 
-    if (!append) {
-      dom.resultsTitle!.textContent = `"${query}"`
-    }
-
-    searchItems = deduplicateSearchResults([...searchItems.filter(i => i.media_type !== 'anime'), ...tmdbItems], [...searchItems.filter(i => i.media_type === 'anime') as NormalizedAnime[], ...animeItems])
+    searchItems = deduplicateSearchResults(
+      [...searchItems.filter((i): i is TmdbMedia => i.media_type !== 'anime'), ...tmdbItems],
+      [...searchItems.filter((i): i is NormalizedAnime => i.media_type === 'anime'), ...animeItems]
+    )
     state.searchPage = page
-    dom.resultsCount!.textContent = `${searchItems.length.toLocaleString()} results${failed ? ' · Some sources are unavailable' : ''}`
+    const count = searchItems.length
+    dom.resultsCount!.textContent = `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${failed ? ' · Some sources are unavailable' : ''}`
     searchScroller?.destroy()
     searchScroller = null
     if (searchItems.length > 60) {
       searchScroller = createSearchVirtualScroller(dom.resultsGrid!, searchItems, buildResultCard)
     } else {
-      dom.resultsGrid!.replaceChildren(...searchItems.map(item => buildResultCard(item, true)))
+      dom.resultsGrid!.replaceChildren(...searchItems.map(item => buildResultCard(item)))
     }
-    if (!searchItems.length) dom.resultsGrid!.textContent = 'No results found.'
+    if (!searchItems.length) dom.resultsGrid!.innerHTML = '<p class="empty">No results found. Try a different title.</p>'
     dom.loadMore?.classList.toggle(CLASSES.HIDDEN, !tmdbHasMore && !animeHasMore)
 
-  } catch (e) {
+  } catch {
     if (version === searchVersion) showSearchError()
   } finally {
     if (version === searchVersion) {
+      dom.resultsGrid!.setAttribute('aria-busy', 'false')
       searchBusy = false
       if (dom.loadMoreBtn) (dom.loadMoreBtn as HTMLButtonElement).disabled = false
     }
   }
 }
 
-export function showSearchError(): void {
-  dom.resultsGrid!.innerHTML = '<p style="color:var(--text-3);grid-column:1/-1;text-align:center;padding:32px">Failed to load results. Please try again.</p>'
+function showSearchError(): void {
+  dom.resultsCount!.textContent = ''
+  dom.loadMoreBtn!.textContent = 'Try again'
+  dom.resultsGrid!.innerHTML = '<p class="empty">Could not load results. Please try again.</p>'
+  dom.loadMore?.classList.remove(CLASSES.HIDDEN)
 }

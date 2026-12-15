@@ -22,10 +22,10 @@ const season = { episodes: [{ name: 'Pilot', episode_number: 1 }] }
 beforeEach(() => {
   vi.resetAllMocks()
   cancelSeasonResume()
-  document.body.innerHTML = '<h1 id="title"></h1><div id="type"></div><div id="detail"></div><h2 id="season"></h2><div id="episodes"></div><button id="prevSeasonBtn"></button><button id="nextSeasonBtn"></button>'
+  document.body.innerHTML = '<div id="detail"></div><h2 id="season"></h2><div id="episodes"></div><button id="prevSeasonBtn"></button><button id="nextSeasonBtn"></button>'
   const el = (id: string) => document.getElementById(id)!
   initViewContext({
-    detailTitle: el('title'), detailType: el('type'), detailContent: el('detail'),
+    detailContent: el('detail'),
     episodesTitle: el('season'), episodesContent: el('episodes'),
   } as never, { onShowView: vi.fn(), onOpenSeason: openSeasonFromDetail } as never)
 })

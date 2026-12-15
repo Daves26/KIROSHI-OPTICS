@@ -28,12 +28,12 @@
 - 📱 **Responsive** — Works on desktop, tablet, and mobile with adaptive layouts
 - 🔧 **Source Switching** — Switch video sources on the fly if one isn't working
 - ⌨️ **Keyboard Shortcuts** — Navigate the app with keyboard shortcuts (`/` search, `Esc` back, `←` `→` episodes)
-- 🌙 **Dark by Default** — Sleek dark theme with ambient background orbs
+- 🌙 **Dark by Default** — Amethyst accents, cinematic backdrops and an optional light theme
 - ♿ **Accessible** — ARIA labels, skip-to-content link, focus management
 - 📡 **Offline-Ready** — Service Worker with intelligent caching strategies
 - 🚀 **Performance** — Lazy-loaded rows via IntersectionObserver, image prefetching, virtualized search results, code splitting
 - 🧪 **Type-Safe** — Full TypeScript with strict mode enabled
-- 🧪 **Tested** — Automated tests for API, state, memoization, search and routes
+- 🧪 **Tested** — Automated tests for API, state, navigation, the featured carousel, search and player controls
 - ⚡ **Error Handling** — Comprehensive error handling and reporting system
 - 🔄 **Code Splitting** — Lazy-loaded chunks for optimal performance
 
@@ -106,6 +106,7 @@ npm run test:coverage
 KIROSHI-OPTICS/
 ├── src/
 │   ├── app.ts              # Main entry point, bootstraps the app
+│   ├── glass.ts            # Reflections and button press interactions
 │   ├── api.ts              # TMDB API layer with caching & retry
 │   ├── categories.ts       # Category registry and paginated TMDB/AniList requests
 │   ├── api.test.ts         # Tests for API layer
@@ -113,6 +114,7 @@ KIROSHI-OPTICS/
 │   ├── views/              # Modular view components
 │   │   ├── index.ts        # View exports aggregator
 │   │   ├── home.ts         # Home view with lazy-loaded rows
+│   │   ├── hero.ts         # Featured films, image preloading and save controls
 │   │   ├── category.ts     # Category grid, infinite scroll and retry controls
 │   │   ├── search.ts       # Search view with debounced queries
 │   │   ├── detail.ts       # Movie/Series/Anime detail view
@@ -122,21 +124,16 @@ KIROSHI-OPTICS/
 │   │   ├── context.ts      # View context and state
 │   │   ├── ui.ts           # UI utilities and helpers
 │   │   └── utils.ts        # Utility functions
-│   ├── views.ts            # Legacy view system (backward compatibility)
 │   ├── player.ts           # Video player & source management
 │   ├── router.ts           # View transitions & navigation
 │   ├── state.ts            # App state + localStorage persistence
 │   ├── state.test.ts       # Tests for state management
 │   ├── router.test.ts      # Tests for hash routes
 │   ├── constants.ts        # Configuration constants & video sources
-│   ├── memo.ts             # LRU memoization for expensive renders
-│   ├── memo.test.ts        # Tests for memoization
 │   ├── toast.ts            # Toast notification system
 │   ├── cache.ts            # Bounded shared API cache
 │   ├── virtualScroller.ts  # Virtual scrolling for large lists
-│   ├── cleanup.ts          # Resource cleanup utilities
 │   ├── errorHandler.ts     # Error handling & reporting
-│   ├── posterPlaceholder.ts # Poster placeholder generation
 │   └── types.ts            # TypeScript type definitions
 ├── public/                  # Static assets and icons
 ├── .github/workflows/ci.yml # Typecheck, tests and build

@@ -2,7 +2,7 @@
 // PLAYER — Episode & movie playback
 // ═══════════════════════════════════════
 
-import type { ViewName, ContinueWatchingItem } from './types.js'
+import type { ShowViewCallback } from './types.js'
 import { SOURCES } from './constants.js'
 import { state, getActiveSource, isRegisteredSource, setActiveSource, saveContinueWatching } from './state.js'
 import { showToast } from './toast.js'
@@ -15,22 +15,41 @@ let prevEpBtn: HTMLButtonElement
 let nextEpBtn: HTMLButtonElement
 let playerBackText: HTMLElement
 let serverSelect: HTMLSelectElement
-let onShowView: (name: ViewName, onPlayerExit?: () => void) => void
-let loadTimer: ReturnType<typeof setTimeout> | null = null
+let onShowView: ShowViewCallback
+let playbackRequest = 0
 
 export function cancelPendingPlayback(): void {
-  if (loadTimer) clearTimeout(loadTimer)
-  loadTimer = null
+  playbackRequest++
 }
 
-function loadFrame(url: string): void {
-  cancelPendingPlayback()
-  playerFrame.src = ''
-  onShowView('player')
-  loadTimer = setTimeout(() => {
-    playerFrame.src = url
-    loadTimer = null
-  }, 100)
+function loadFrame(url: string, episodeIndex?: number): void {
+  const request = ++playbackRequest
+  const anime = isWatchingAnime()
+  const active = getActiveSource(anime)
+  serverSelect.replaceChildren()
+  for (const [key, source] of Object.entries(SOURCES)) {
+    if (anime && !source.getAnime) continue
+    const option = document.createElement('option')
+    option.value = key
+    option.textContent = source.name
+    serverSelect.append(option)
+  }
+  serverSelect.value = active
+  const movie = episodeIndex === undefined
+  prevEpBtn.hidden = nextEpBtn.hidden = movie
+  playerBackText.textContent = movie ? 'Details' : 'Episodes'
+  document.getElementById('backToEpisodes')?.setAttribute('aria-label', movie ? 'Back to details' : 'Back to episodes')
+  if (!movie) {
+    const episodes = anime ? state.currentAnimeEpisodes : state.currentEpisodes
+    prevEpBtn.disabled = episodeIndex === 0
+    nextEpBtn.disabled = episodeIndex >= episodes.length - 1
+    document.querySelector('#episodesContent [aria-current]')?.removeAttribute('aria-current')
+    document.getElementById('episodesContent')?.children[episodeIndex]?.setAttribute('aria-current', 'true')
+  }
+  // Wait for the destination to be visible instead of racing a fixed timeout.
+  void Promise.resolve(onShowView('player')).then(() => {
+    if (request === playbackRequest) playerFrame.src = url
+  })
 }
 
 export interface PlayerDom {
@@ -40,7 +59,7 @@ export interface PlayerDom {
   nextEpBtn: HTMLButtonElement
   playerBackText: HTMLElement
   serverSelect: HTMLSelectElement
-  onShowView: (name: ViewName, onPlayerExit?: () => void) => void
+  onShowView: ShowViewCallback
 }
 
 export function initPlayer(dom: PlayerDom): void {
@@ -55,7 +74,6 @@ export function initPlayer(dom: PlayerDom): void {
 
 // ── Play Episode ──────────────────────
 export function playEpisode(idx: number, title: string | null = null): void {
-  state.currentEpIndex = idx
   const ep = state.currentEpisodes[idx]
   if (!ep) {
     console.error('Episode not found at index', idx)
@@ -68,26 +86,17 @@ export function playEpisode(idx: number, title: string | null = null): void {
     return
   }
 
+  state.currentEpIndex = idx
   const url = source.getTv(state.currentSerieId!, state.currentSeason!, ep.episode_number)
 
   if (title) {
     state._currentTitle = title
   }
   const epTitle = title ?? state._currentTitle ?? 'Unknown'
-  playerTitle.textContent = `T${state.currentSeason} E${ep.episode_number} – ${ep.name}`
+  playerTitle.textContent = `S${state.currentSeason} E${ep.episode_number} – ${ep.name}`
 
-  // Clear iframe before loading new source
-  loadFrame(url)
+  loadFrame(url, idx)
 
-  // Show episode navigation
-  prevEpBtn.style.display = ''
-  nextEpBtn.style.display = ''
-  prevEpBtn.disabled = idx === 0
-  nextEpBtn.disabled = idx === state.currentEpisodes.length - 1
-
-  if (playerBackText) playerBackText.textContent = 'Episodes'
-
-  // Update page title
   setPlayerTitle(`${epTitle} - S${state.currentSeason}E${ep.episode_number}`)
 
   // Save to continue watching
@@ -99,11 +108,7 @@ export function playEpisode(idx: number, title: string | null = null): void {
     poster_path: state.currentPosterPath,
     season: state.currentSeason!,
     episode: ep.episode_number,
-  } as ContinueWatchingItem)
-
-  // Filter source dropdown: show all sources for TV content
-  if (window._populateSourceDropdown) window._populateSourceDropdown(false)
-
+  })
 }
 
 // ── Play Movie ────────────────────────
@@ -119,14 +124,8 @@ export function playMovie(id: number, title: string): void {
   playerTitle.textContent = title
   state.currentEpisodes = []
   state.currentEpIndex = null
-  
-  // Hide episode navigation for movies
-  prevEpBtn.style.display = 'none'
-  nextEpBtn.style.display = 'none'
 
-  if (playerBackText) playerBackText.textContent = 'Details'
-
-  // Update page title
+  loadFrame(url)
   setPlayerTitle(title)
 
   // Save to continue watching
@@ -136,19 +135,14 @@ export function playMovie(id: number, title: string): void {
     media_type: 'movie',
     title,
     poster_path: state.currentPosterPath,
-  } as ContinueWatchingItem)
-
-  // Filter source dropdown: show all sources for movies
-  if (window._populateSourceDropdown) window._populateSourceDropdown(false)
-
-  // Clear iframe before loading
-  loadFrame(url)
+  })
 }
 
 // ── Play Anime ────────────────────────
 export function playAnime(idx: number, title: string | null = null): void {
+  const epNum = state.currentAnimeEpisodes[idx]?.number
+  if (!epNum) return
   state.currentAnimeEpIndex = idx
-  const epNum = idx + 1 // AniList uses 1-based episode numbers
   const source = SOURCES[getActiveSource(true)]
   if (!source?.getAnime) {
     console.error('No anime source available')
@@ -160,18 +154,7 @@ export function playAnime(idx: number, title: string | null = null): void {
   const epTitle = title ?? state._currentAnimeTitle ?? 'Unknown'
   playerTitle.textContent = `Episode ${epNum}`
 
-  // Clear iframe before loading
-  loadFrame(url)
-
-  // Show episode navigation
-  prevEpBtn.style.display = ''
-  nextEpBtn.style.display = ''
-  const totalEps = state.currentAnimeEpisodes.length
-  prevEpBtn.disabled = idx === 0
-  nextEpBtn.disabled = idx >= totalEps - 1
-
-  if (playerBackText) playerBackText.textContent = 'Episodes'
-
+  loadFrame(url, idx)
   setPlayerTitle(`${epTitle} - Episode ${epNum}`)
 
   // Save to continue watching
@@ -182,11 +165,7 @@ export function playAnime(idx: number, title: string | null = null): void {
     title: epTitle,
     poster_path: state.currentPosterPath,
     episode: epNum,
-  } as ContinueWatchingItem)
-
-  // Filter source dropdown: show only anime-compatible sources
-  if (window._populateSourceDropdown) window._populateSourceDropdown(true)
-
+  })
 }
 
 // ── Source switching ──────────────────
@@ -208,7 +187,7 @@ export function changeSource(newKey: string): void {
 
   let url: string | undefined
   if (isWatchingAnime()) {
-    url = source.getAnime?.(state.currentAnimeId!, state.currentAnimeEpIndex! + 1)
+    url = source.getAnime?.(state.currentAnimeId!, state.currentAnimeEpisodes[state.currentAnimeEpIndex!]?.number)
   } else if (state.currentEpIndex !== null && state.currentEpisodes.length > 0) {
     // TV Episode
     const ep = state.currentEpisodes[state.currentEpIndex]
@@ -219,39 +198,18 @@ export function changeSource(newKey: string): void {
     // Movie
     url = source.getMovie(state.currentSerieId)
   }
-  
+
   if (!url) {
     serverSelect.value = getActiveSource(isWatchingAnime())
     showToast('No compatible source found', 'warning')
     return
   }
-  
+
   setActiveSource(newKey)
   cancelPendingPlayback()
-  playerFrame.src = ''
-  loadTimer = setTimeout(() => {
-    playerFrame.src = url
-    loadTimer = null
-  }, 100)
-
+  playerFrame.src = url
   serverSelect.value = newKey
   showToast(`Switched to ${source.name}`, 'info')
-}
-
-/**
- * Try next source - useful if current source is not working
- * Cycles through all sources, skipping incompatible ones for anime
- */
-export function tryNextSource(): void {
-  const animeOnly = isWatchingAnime()
-  const keys = Object.keys(SOURCES).filter(key => !animeOnly || SOURCES[key]?.getAnime)
-  const currentIndex = keys.indexOf(serverSelect.value || getActiveSource(animeOnly))
-  const nextKey = keys[(currentIndex + 1) % keys.length]
-  if (!nextKey) {
-    showToast('No compatible source found', 'warning')
-    return
-  }
-  changeSource(nextKey)
 }
 
 // ── Navigation helpers ────────────────

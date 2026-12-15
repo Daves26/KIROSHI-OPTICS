@@ -141,21 +141,6 @@ export interface AniListAiringSchedule {
   airingAt: number; // Unix timestamp
 }
 
-export interface AniListRelation {
-  relationType: string;
-  id: number;
-  title: string;
-  poster?: string | null;
-  format: string;
-}
-
-export interface AniListRecommendation {
-  id: number;
-  title: string;
-  poster?: string | null;
-  format: string;
-}
-
 export interface AniListMedia {
   id: number;
   title: AniListTitle;
@@ -211,8 +196,6 @@ export interface AniListSearchResponse {
 export interface AniListDetailResponse extends NormalizedAnime {
   studios: string[];
   airingSchedule: AniListAiringSchedule[];
-  relations: AniListRelation[];
-  recommendations: AniListRecommendation[];
 }
 
 // ── Normalized App Types ───────────────
@@ -263,8 +246,7 @@ export interface NormalizedAnime {
 
 // ── State Types ────────────────────────
 export interface PendingResume {
-  episodeIndex: number;
-  title: string;
+  episode: number;
 }
 
 export interface PendingTvResume {
@@ -281,24 +263,18 @@ export interface AppState {
   currentEpIndex: number | null;
   searchPage: number;
   searchQuery: string;
-  searchTotal: number;
   currentCategoryId: string | null;
   currentPosterPath: string | null;
   // Anime specific
   currentAnimeId: number | null;
-  currentAnimeEpisodes: NormalizedAnime[];
+  currentAnimeEpisodes: Array<{ number: number; name: string }>;
   currentAnimeEpIndex: number | null;
   // Pending resume (for Continue Watching)
   pendingAnimeResume: PendingResume | null;
   // Internal state (not serialized)
   _currentTitle?: string;
   _currentAnimeTitle?: string;
-  _currentAnimeData?: NormalizedAnime & {
-    studios?: string[];
-    airingSchedule?: Array<{ episode: number; airingAt: number }>;
-    relations?: Array<{ relationType: string; id: number; title: string; poster?: string; format: string }>;
-    recommendations?: Array<{ id: number; title: string; poster?: string; format: string }>;
-  };
+  _currentAnimeData?: AniListDetailResponse;
   // Player src saved before search (to restore after cancel)
   _playerSrcBeforeSearch: string;
   _totalSeasons: number | null;
@@ -350,7 +326,7 @@ export interface DomRefs {
   categoryStatus: HTMLElement;
   categoryMore: HTMLButtonElement;
   categorySentinel: HTMLElement;
-  heroText: HTMLElement | null;
+  hero: HTMLElement;
   searchInput: HTMLInputElement;
   clearBtn: HTMLButtonElement | HTMLElement;
   searchResults: HTMLElement;
@@ -359,10 +335,7 @@ export interface DomRefs {
   resultsCount: HTMLElement;
   loadMore: HTMLElement;
   loadMoreBtn: HTMLButtonElement | HTMLElement;
-  loader: HTMLElement;
   favsGrid: HTMLElement;
-  detailTitle: HTMLElement;
-  detailType: HTMLElement;
   detailContent: HTMLElement;
   episodesTitle: HTMLElement;
   episodesContent: HTMLElement;
@@ -371,7 +344,6 @@ export interface DomRefs {
   prevEpBtn: HTMLButtonElement;
   nextEpBtn: HTMLButtonElement;
   serverSelect: HTMLSelectElement;
-  nextSourceBtn: HTMLElement | null;
   playerBackText: HTMLElement;
 }
 
@@ -388,26 +360,22 @@ export interface ViewRefs {
 }
 
 // ── Callback Types ─────────────────────
-export type ShowViewCallback = (name: ViewName, onPlayerExit?: () => void) => Promise<void> | void;
-export type OpenDetailCallback = (id: number, type: MediaType, resume?: PendingTvResume) => void;
+export type ShowViewCallback = (name: ViewName) => Promise<void> | void;
+export type OpenDetailCallback = (id: number, type: 'movie' | 'tv', resume?: PendingTvResume) => void;
 export type OpenSeasonCallback = (season: number, title: string, autoPlayEpisode?: number) => void;
 export type OpenAnimeCallback = (id: number) => void;
 export type OpenAnimeEpisodeCallback = (index: number, title: string) => void;
 export type OpenAnimeEpisodesCallback = (title: string) => void;
-export type LoadMoreCallback = (index: number, title: string) => void;
-export type GoHomeCallback = () => void;
 
 export interface ViewCallbacks {
-  rowObserver: IntersectionObserver;
   onShowView: ShowViewCallback;
-  onGoHome: GoHomeCallback;
   onOpenCategory: (id: string) => void;
   onOpenDetail: OpenDetailCallback;
   onOpenSeason: OpenSeasonCallback;
   onOpenAnime: OpenAnimeCallback;
   onOpenAnimeEpisode: OpenAnimeEpisodeCallback;
   onOpenAnimeEpisodes: OpenAnimeEpisodesCallback;
-  onLoadMore: LoadMoreCallback;
+  onPlayEpisode: (index: number, title: string) => void;
 }
 
 // ── Home Row Types ─────────────────────
@@ -417,21 +385,6 @@ export interface HomeRowConfig {
   path: string;
 }
 
-export interface HomeRowElement extends HTMLElement {
-  _loadRowData?: () => Promise<void>;
-  _loaded?: boolean;
-}
-
-// ── Cache Types ────────────────────────
-export interface CacheItem<T = unknown> {
-  data: T;
-  expires: number;
-}
-
-export interface CacheMap {
-  [key: string]: CacheItem;
-}
-
 // ── Toast Types ────────────────────────
 export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
@@ -439,44 +392,3 @@ export interface ToastConfig {
   icon: string;
   accent: string;
 }
-
-export interface ToastOptions {
-  type?: ToastType;
-  duration?: number;
-}
-
-// ── Player Types ───────────────────────
-export interface PlayerState {
-  isPlaying: boolean;
-  currentSource: SourceKey;
-}
-
-// ── Performance Types ──────────────────
-export interface PerformanceMetrics {
-  fcp?: number; // First Contentful Paint
-  lcp?: number; // Largest Contentful Paint
-  fid?: number; // First Input Delay
-  cls?: number; // Cumulative Layout Shift
-  tti?: number; // Time to Interactive
-}
-
-// ── Parallax Types ─────────────────────
-export interface ParallaxOptions {
-  throttleMs: number;
-  maxOffset: number;
-}
-
-// ── Search Types ───────────────────────
-export interface SearchState {
-  query: string;
-  page: number;
-  total: number;
-  isLoading: boolean;
-  error: string | null;
-}
-
-// ── Utility Types ──────────────────────
-export type Nullable<T> = T | null;
-export type Optional<T> = T | undefined;
-export type AsyncResult<T> = Promise<T | null>;
-export type Callback<T = void> = (...args: any[]) => T;

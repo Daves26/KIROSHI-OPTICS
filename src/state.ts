@@ -20,7 +20,6 @@ export const state: AppState = {
   currentEpIndex: null,
   searchPage: 1,
   searchQuery: '',
-  searchTotal: 0,
   currentCategoryId: null,
   currentPosterPath: null, // Store poster for continue watching
   // Anime specific
@@ -106,7 +105,7 @@ export function toggleFavorite(item: MediaItem): boolean {
   localStorage.setItem(LS_FAVS_KEY, JSON.stringify(favs))
 
   // Dispatch custom event for real-time UI updates
-  window.dispatchEvent(new Event('storage'))
+  window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
 
   return !wasFav
 }
@@ -121,7 +120,7 @@ export function removeFromFavorites(item: Pick<MediaItem, 'id' | 'media_type'>):
   if (favs[key]) {
     delete favs[key]
     localStorage.setItem(LS_FAVS_KEY, JSON.stringify(favs))
-    window.dispatchEvent(new Event('storage'))
+    window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
     return true
   }
   return false
@@ -129,7 +128,7 @@ export function removeFromFavorites(item: Pick<MediaItem, 'id' | 'media_type'>):
 
 export function clearFavorites(): void {
   localStorage.removeItem(LS_FAVS_KEY)
-  window.dispatchEvent(new Event('storage'))
+  window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
 }
 
 // ── Continue Watching ─────────────────
@@ -164,7 +163,7 @@ function writeWatchingHistory(data: ContinueWatchingMap): boolean {
   } catch {
     return false
   }
-  window.dispatchEvent(new Event('storage'))
+  window.dispatchEvent(new StorageEvent('storage', { key: LS_WATCHING_KEY }))
   return true
 }
 
@@ -176,7 +175,7 @@ export function getContinueWatching(): ContinueWatchingItem[] {
     .slice(0, 20)
 }
 
-export function saveContinueWatching(item: ContinueWatchingItem): void {
+export function saveContinueWatching(item: Omit<ContinueWatchingItem, 'watchedAt'> & { watchedAt?: number }): void {
   const data = readWatchingHistory()
   if (!data) return
   data[item.id] = {

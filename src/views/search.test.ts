@@ -26,7 +26,7 @@ describe('search concurrency and pagination', () => {
     const el = (id: string) => document.getElementById(id)!
     initViewContext({
       searchInput: el('input') as HTMLInputElement, resultsGrid: el('grid'), searchResults: el('results'),
-      homeRows: el('rows'), heroText: el('hero'), loadMore: el('more'),
+      homeRows: el('rows'), hero: el('hero'), loadMore: el('more'),
       loadMoreBtn: el('moreBtn') as HTMLButtonElement, resultsTitle: el('title'), resultsCount: el('count'),
     } as never, { onShowView: vi.fn() } as never)
     resetSearchSession()

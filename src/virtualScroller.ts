@@ -1,6 +1,6 @@
 // Window-based virtualization for the responsive results grids.
 export class VirtualScroller<T> {
-  private items: T[]
+  private readonly items: T[]
   private readonly container: HTMLElement
   private readonly renderCard: (item: T) => HTMLElement
   private readonly grid = document.createElement('div')
@@ -10,7 +10,7 @@ export class VirtualScroller<T> {
   private frame = 0
   private rowHeight = 360
   private columns = 1
-  private gap = 24
+  private gap = 0
   private readonly originalRowGap: string
   private start = 0
   private end = 0
@@ -20,7 +20,6 @@ export class VirtualScroller<T> {
     this.items = items
     this.renderCard = renderCard
     this.originalRowGap = container.style.rowGap
-    this.gap = parseFloat(getComputedStyle(container).rowGap) || 0
     // The outer grid contains only the two spacers and the inner grid.
     container.style.rowGap = '0px'
     this.grid.style.gridColumn = '1 / -1'
@@ -46,7 +45,9 @@ export class VirtualScroller<T> {
     this.columns = Math.max(1, styles.gridTemplateColumns.split(' ').filter(Boolean).length)
     const width = parseFloat(styles.gridTemplateColumns) || this.container.clientWidth / this.columns
     // Posters have a 2:3 aspect ratio; allow space for the metadata below.
-    const rowHeight = width * 1.5 + (window.innerWidth < 640 ? 55 : 105) + this.gap
+    const css = (name: string) => parseFloat(styles.getPropertyValue?.(name) || '')
+    this.gap = css('--row-gap') || parseFloat(styles.rowGap) || 0
+    const rowHeight = width * 1.5 + (css('--info-height') || 105) + this.gap
     if (rowHeight !== this.rowHeight) {
       this.rowHeight = rowHeight
       for (const card of this.grid.children) {
@@ -97,12 +98,6 @@ export class VirtualScroller<T> {
     this.bottom.style.height = `${(rows - lastRow) * this.rowHeight}px`
   }
 
-  updateItems(items: T[]): void {
-    this.items = items
-    this.start = this.end = -1
-    this.render()
-  }
-
   destroy(): void {
     cancelAnimationFrame(this.frame)
     this.resizeObserver.disconnect()
@@ -115,7 +110,7 @@ export class VirtualScroller<T> {
 export function createSearchVirtualScroller<T>(
   container: HTMLElement,
   items: T[],
-  buildCardFn: (item: T, enablePrefetch: boolean) => HTMLElement
+  buildCardFn: (item: T) => HTMLElement
 ): VirtualScroller<T> {
-  return new VirtualScroller(container, items, item => buildCardFn(item, true))
+  return new VirtualScroller(container, items, buildCardFn)
 }

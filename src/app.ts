@@ -5,9 +5,9 @@
 /// <reference types="vite/client" />
 
 import type { ViewName, ViewRefs, DomRefs } from './types.js'
-import { SOURCES, ROW_OBSERVER_MARGIN } from './constants.js'
+import { LS_FAVS_KEY, LS_WATCHING_KEY } from './constants.js'
 import { validateToken, clearCache } from './api.js'
-import { state, getActiveSource } from './state.js'
+import { state } from './state.js'
 import { initRouter, showView as displayView, savePlayerSrc, getLastPlayerSrc, parseRoute, routeForView } from './router.js'
 import {
   initPlayer,
@@ -19,7 +19,7 @@ import {
   cancelPendingPlayback,
 } from './player.js'
 import {
-  initViews,
+  initViewContext,
   loadHomeRows,
   initCategoryView,
   openCategory,
@@ -27,7 +27,6 @@ import {
   isCategoryOpening,
   getCurrentCategoryId,
   setupSearch,
-  openFavs,
   goHome,
   openDetail,
   cancelDetailRequest,
@@ -36,15 +35,16 @@ import {
   openSeason,
   cancelSeasonResume,
   updateAllFavIcons,
-  setupParallax,
+  renderFavorites,
+  searchFor,
+  leaveSearch,
   refreshContinueWatchingRow,
   cancelSearch,
   getIsSearchTrackingActive,
-} from './views.js'
+} from './views/index.js'
 import { showToast } from './toast.js'
-import { getCacheStats } from './memo.js'
+import { setupGlass } from './glass.js'
 import { initErrorHandlers } from './errorHandler.js'
-import { initCleanup, registerObserver } from './cleanup.js'
 
 // ═══════════════════════════════════════
 // RATE LIMIT COUNTDOWN UI
@@ -54,23 +54,16 @@ window.addEventListener('ratelimit', ((e: Event) => {
   const seconds = Math.ceil(detail.waitMs / 1000)
   const sourceName = detail.source === 'anilist' ? 'AniList' : 'TMDB'
   showToast(
-    `⏳ ${sourceName} rate limited. Retrying in ${seconds}s… (attempt ${detail.retries + 1})`,
+    `${sourceName} rate limited. Retrying in ${seconds}s… (attempt ${detail.retries + 1})`,
     'warning',
     Math.max(seconds * 1000 + 500, 5000) // show long enough to cover the wait
   )
 }) as EventListener)
 
-// Suppress View Transitions AbortError (harmless, occurs during rapid navigation)
-window.addEventListener('unhandledrejection', (e) => {
-  if (e.reason?.name === 'AbortError' && e.reason?.message?.includes('Transition was skipped')) {
-    e.preventDefault()
-  }
-})
-
 // ── Validate token on startup ─────────
 if (!validateToken()) {
   document.body.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;color:#0D9488;font-family:system-ui;text-align:center;padding:32px">
+    <div class="empty">
       <div>
         <h1 style="font-size:2rem;margin-bottom:16px">Configuration Error</h1>
         <p style="opacity:0.7">Missing TMDB token. Create a <code>.env</code> file with:<br>
@@ -98,7 +91,7 @@ const domRefs: DomRefs = {
   categoryStatus: document.getElementById('categoryStatus')!,
   categoryMore: document.getElementById('categoryMore')! as HTMLButtonElement,
   categorySentinel: document.getElementById('categorySentinel')!,
-  heroText: document.querySelector('.hero-text'),
+  hero: document.getElementById('hero')!,
   searchInput: document.getElementById('searchInput')! as HTMLInputElement,
   clearBtn: document.getElementById('clearBtn')!,
   searchResults: document.getElementById('searchResults')!,
@@ -107,10 +100,7 @@ const domRefs: DomRefs = {
   resultsCount: document.getElementById('resultsCount')!,
   loadMore: document.getElementById('loadMore')!,
   loadMoreBtn: document.getElementById('loadMoreBtn')!,
-  loader: document.getElementById('loader')!,
   favsGrid: document.getElementById('favsGrid')!,
-  detailTitle: document.getElementById('detailTitle')!,
-  detailType: document.getElementById('detailType')!,
   detailContent: document.getElementById('detailContent')!,
   episodesTitle: document.getElementById('episodesTitle')!,
   episodesContent: document.getElementById('episodesContent')!,
@@ -119,92 +109,76 @@ const domRefs: DomRefs = {
   prevEpBtn: document.getElementById('prevEp')! as HTMLButtonElement,
   nextEpBtn: document.getElementById('nextEp')! as HTMLButtonElement,
   serverSelect: document.getElementById('serverSelect')! as HTMLSelectElement,
-  nextSourceBtn: null, // Removed
   playerBackText: document.getElementById('playerBackText')!,
 }
 
 // ── Initialize router ─────────────────
 initRouter(views)
+history.scrollRestoration = 'manual'
 let handlingRoute = false
-let categoryOriginId: string | null = null
-function showView(name: ViewName, onPlayerExit?: () => void): Promise<void> {
-  const current = Object.entries(views).find(([, el]) => el.classList.contains('active'))?.[0]
-  if (name !== 'detail') cancelDetailRequest()
-  if (name !== 'episodes') cancelSeasonResume()
-  if (name !== 'category' && (current === 'category' || isCategoryOpening())) {
-    if (name === 'detail' && current === 'category') categoryOriginId = getCurrentCategoryId()
-    suspendCategory()
-  } else if (name === 'detail' && current !== 'detail' && current !== 'player' && current !== 'episodes') {
-    categoryOriginId = null
-  }
-  if (name === 'home') categoryOriginId = null
-  if (name !== 'player') cancelPendingPlayback()
-  const viewReady = displayView(name, onPlayerExit)
-  if (handlingRoute || (name === 'home' && getIsSearchTrackingActive())) return viewReady
-  const route = routeForView(name, state)
-  if (route && window.location.hash !== route) history.pushState(null, '', route)
-  return viewReady
+let routeVersion = 0
+let detailOrigin: ViewName = 'home'
+let homePosition = 0
+let listPosition = 0
+let episodePosition = 0
+let previousViewBeforeFavs: ViewName = 'home'
+
+function activeView(): ViewName {
+  return (Object.keys(views) as ViewName[]).find(name => views[name].classList.contains('active')) ?? 'home'
 }
 
-// ── IntersectionObserver for lazy rows ─
-const rowObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      const row = entry.target as HTMLElement & { _loadRowData?: () => Promise<void>; _loaded?: boolean }
-      const loadFn = row._loadRowData
-      if (loadFn && !row._loaded) {
-        row._loaded = true
-        loadFn()
-      }
-      rowObserver.unobserve(row)
-    }
+function showView(name: ViewName): Promise<void> {
+  const current = activeView()
+  const searching = name === 'home' && getIsSearchTrackingActive()
+  if (!handlingRoute) routeVersion++
+  if (current === 'home' && name !== 'home') homePosition = window.scrollY
+  if (current === 'favs') listPosition = window.scrollY
+  if (current === 'episodes' && name === 'player') episodePosition = window.scrollY
+  const openingTitle = name === 'detail' && domRefs.detailContent.getAttribute('aria-busy') === 'true'
+  if (openingTitle && (current === 'category' || current === 'home' || current === 'favs')) {
+    detailOrigin = current
+  }
+  if (name !== 'detail') cancelDetailRequest()
+  if (name !== 'home') leaveSearch(openingTitle)
+  if (name === 'favs') renderFavorites()
+  if (name !== 'episodes') cancelSeasonResume()
+  if (name !== 'category' && (current === 'category' || isCategoryOpening())) suspendCategory()
+  if (name !== 'player') cancelPendingPlayback()
+
+  const ready = displayView(name, () => domRefs.playerFrame.removeAttribute('src'))
+  if (searching) document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
+  const top = name === 'home' && current !== 'home' && (!searching || current === 'detail') ? homePosition
+    : name === 'favs' && current === 'detail' && detailOrigin === 'favs' ? listPosition
+    : name === 'episodes' && current === 'player' ? episodePosition : 0
+  void ready.then(() => {
+    if (activeView() !== name) return
+    if (top) window.scrollTo({ top, behavior: 'instant' })
+    updateNavigation(name)
   })
-}, { rootMargin: ROW_OBSERVER_MARGIN })
+  if (!handlingRoute) {
+    const route = searching ? `#/search/${encodeURIComponent(state.searchQuery)}` : routeForView(name, state)
+    if (route && window.location.hash !== route) {
+      if (searching && window.location.hash.startsWith('#/search/')) history.replaceState(null, '', route)
+      else history.pushState(null, '', route)
+    }
+  }
+  return ready
+}
 
-// Register for cleanup
-registerObserver(rowObserver)
-
-// ── Initialize views ──────────────────
-initViews(domRefs, {
-  rowObserver,
-  onShowView: (name: ViewName) => showView(name, () => { domRefs.playerFrame.src = '' }),
-  onGoHome: goHome,
+initViewContext(domRefs, {
+  onShowView: showView,
   onOpenDetail: openDetail,
   onOpenCategory: openCategory,
   onOpenSeason: openSeason,
   onOpenAnime: openAnime,
-  onOpenAnimeEpisode: (idx: number, title: string) => playAnime(idx, title),
-  onOpenAnimeEpisodes: (title: string) => openAnimeEpisodes(title),
-  onLoadMore: (idx: number, title: string) => playEpisode(idx, title),
+  onOpenAnimeEpisode: playAnime,
+  onOpenAnimeEpisodes: openAnimeEpisodes,
+  onPlayEpisode: playEpisode,
 })
 initCategoryView()
 
-// ── Setup source selector ─────────────
-function populateSourceDropdown(showAnimeOnly: boolean = false): void {
-  domRefs.serverSelect.innerHTML = ''
-  const activeSourceKey = getActiveSource(showAnimeOnly)
-  
-  Object.entries(SOURCES).forEach(([key, src]) => {
-    // Filter: if showAnimeOnly, only show sources with getAnime
-    if (showAnimeOnly && !src.getAnime) return
-    
-    const opt = document.createElement('option')
-    opt.value = key
-    opt.textContent = src.name
-    
-    opt.selected = key === activeSourceKey
-    
-    domRefs.serverSelect.appendChild(opt)
-  })
-}
-
-// Initial population (show all sources)
-populateSourceDropdown(false)
-
-// Export for use when content type changes
 declare global {
   interface Window {
-    _populateSourceDropdown: (showAnimeOnly: boolean) => void
     KIROSHI: {
       state: typeof state
       clearCache: typeof clearCache
@@ -213,387 +187,176 @@ declare global {
   }
 }
 
-window._populateSourceDropdown = populateSourceDropdown
-
 domRefs.serverSelect.addEventListener('change', (e: Event) => changeSource((e.target as HTMLSelectElement).value))
 
 // ── Initialize player ─────────────────
 initPlayer({
   ...domRefs,
-  onShowView: (name: ViewName) => showView(name, () => { domRefs.playerFrame.src = '' }),
+  onShowView: showView,
 })
 
-// ── Navigation buttons ────────────────
-document.getElementById('logoBtn')!.addEventListener('click', () => { 
-  domRefs.playerFrame.src = ''  // Stop video when going home
+// Navigation
+const byId = (id: string) => document.getElementById(id)!
+const favsBtn = byId('favsBtn')
+const mobileHome = byId('mobileNavHome')
+const mobileSearch = byId('mobileNavSearch')
+const mobileFavs = byId('mobileNavFavs')
+
+function updateNavigation(name: ViewName): void {
+  const searching = document.activeElement === domRefs.searchInput ||
+    (name === 'home' && getIsSearchTrackingActive())
+  const selected = searching ? mobileSearch : name === 'favs' ? mobileFavs : name === 'home' ? mobileHome : null
+  for (const button of [mobileHome, mobileSearch, mobileFavs]) {
+    button.classList.toggle('active', selected === button)
+    if (selected === button) button.setAttribute('aria-current', 'page')
+    else button.removeAttribute('aria-current')
+  }
+  favsBtn.setAttribute('aria-pressed', String(name === 'favs'))
+}
+
+function returnHome(): void {
+  homePosition = 0
   goHome()
-})
-// ── Next Season button ────────────────
-document.getElementById('nextSeasonBtn')?.addEventListener('click', () => {
-  if (state.currentSerieId && state.currentSeason !== null && state._totalSeasons !== null) {
-    const nextSeason = state.currentSeason + 1
-    if (nextSeason <= state._totalSeasons) {
-      const title = domRefs.episodesTitle!.textContent?.split(' · ')[0] ?? ''
-      openSeason(nextSeason, title)
-    }
-  }
-})
-// ── Prev Season button ────────────────
-document.getElementById('prevSeasonBtn')?.addEventListener('click', () => {
-  if (state.currentSerieId && state.currentSeason !== null) {
-    const prevSeason = state.currentSeason - 1
-    if (prevSeason >= 1) {
-      const title = domRefs.episodesTitle!.textContent?.split(' · ')[0] ?? ''
-      openSeason(prevSeason, title)
-    }
-  }
-})
-
-// ── Watchlist toggle ──────────────────
-let previousViewBeforeFavs: ViewName | null = null
-let previousScrollPos: number = 0
-
-document.getElementById('favsBtn')!.addEventListener('click', () => {
-  if (views.favs.classList.contains('active')) {
-    // Close watchlist — return to previous view
-    if (previousViewBeforeFavs === 'home') {
-      showView('home')
-      window.scrollTo({ top: previousScrollPos, behavior: 'instant' as ScrollBehavior })
-    } else if (previousViewBeforeFavs === 'player') {
-      showView('player')
-      domRefs.playerFrame.src = getLastPlayerSrc() || domRefs.playerFrame.src
-    } else if (previousViewBeforeFavs === 'category' && getCurrentCategoryId()) {
-      openCategory(getCurrentCategoryId()!)
-    } else if (previousViewBeforeFavs) {
-      showView(previousViewBeforeFavs)
-    } else {
-      showView('home')
-    }
-    previousViewBeforeFavs = null
-  } else {
-    // Open watchlist — save current state
-    previousScrollPos = window.scrollY
-    const currentView = Object.entries(views).find(([, el]) =>
-      el.classList.contains('active')
-    )?.[0] as ViewName | undefined
-    previousViewBeforeFavs = currentView === 'favs' ? 'home' : (currentView ?? 'home')
-    if (currentView === 'player') {
-      savePlayerSrc(domRefs.playerFrame.src)
-    }
-    openFavs()
-  }
-})
-
-document.getElementById('backToHomeFavs')!.addEventListener('click', () => { goHome() })
-document.getElementById('backToHomeCategory')!.addEventListener('click', () => { goHome() })
-function backFromDetail(): void {
-  if (categoryOriginId) openCategory(categoryOriginId)
-  else goHome()
-}
-document.getElementById('backToHome')!.addEventListener('click', () => {
-  domRefs.playerFrame.src = ''  // Stop video when going home
-  backFromDetail()
-})
-document.getElementById('backToSeasons')!.addEventListener('click', () => showView('detail'))
-document.getElementById('backToEpisodes')!.addEventListener('click', () => {
-  // Anime: go back to detail (episodes are in detail view)
-  if (state.currentAnimeId) {
-    showView('detail')
-  } else if (state.currentSerieType === 'movie') {
-    showView('detail')
-  } else {
-    showView('episodes')
-  }
-  domRefs.playerFrame.src = ''
-})
-
-domRefs.prevEpBtn.addEventListener('click', prevEpisode)
-domRefs.nextEpBtn.addEventListener('click', () => {
-  nextEpisode()
-})
-
-// ── Mobile navigation ─────────────────
-const mobileNavHome = document.getElementById('mobileNavHome')!
-const mobileNavSearch = document.getElementById('mobileNavSearch')!
-const mobileNavFavs = document.getElementById('mobileNavFavs')!
-
-function updateMobileNavActive(activeBtn: HTMLElement | null): void {
-  document.querySelectorAll('.mobile-nav-btn').forEach(btn => btn.classList.remove('active'))
-  if (activeBtn) activeBtn.classList.add('active')
 }
 
-// ═══════════════════════════════════════
-// THEME TOGGLE
-// ═══════════════════════════════════════
-const THEME_KEY = 'kiroshi_theme'
+byId('logoBtn').onclick = mobileHome.onclick = returnHome
+mobileSearch.onclick = () => domRefs.searchInput.focus()
+domRefs.searchInput.addEventListener('focus', () => updateNavigation(activeView()))
+domRefs.searchInput.addEventListener('blur', () => updateNavigation(activeView()))
 
-function getStoredTheme(): 'dark' | 'light' | null {
-  try {
-    const stored = localStorage.getItem(THEME_KEY)
-    return stored === 'light' || stored === 'dark' ? stored : null
-  } catch {
-    return null
+function changeSeason(step: number): void {
+  const season = (state.currentSeason ?? 0) + step
+  if (state.currentSerieId && season >= 1 && season <= (state._totalSeasons ?? 0)) {
+    void openSeason(season, state._currentTitle ?? '')
   }
 }
+byId('nextSeasonBtn').onclick = () => changeSeason(1)
+byId('prevSeasonBtn').onclick = () => changeSeason(-1)
 
-function applyTheme(theme: 'dark' | 'light'): void {
-  if (theme === 'light') {
-    document.documentElement.setAttribute('data-theme', 'light')
-  } else {
-    document.documentElement.removeAttribute('data-theme')
-  }
-  try {
-    localStorage.setItem(THEME_KEY, theme)
-  } catch {
-    // The selected theme still applies when browser storage is unavailable.
-  }
+function closeWatchlist(): void {
+  const previous = previousViewBeforeFavs
+  previousViewBeforeFavs = 'home'
+  if (previous === 'category' && getCurrentCategoryId()) void openCategory(getCurrentCategoryId()!)
+  else if (previous === 'player' && getLastPlayerSrc()) {
+    void showView('player')
+    domRefs.playerFrame.src = getLastPlayerSrc()
+  } else if (previous === 'detail' && domRefs.detailContent.getAttribute('aria-busy') === 'true') {
+    if (state.currentAnimeId) void openAnime(state.currentAnimeId)
+    else if (state.currentSerieId && state.currentSerieType) void openDetail(state.currentSerieId, state.currentSerieType)
+  } else void showView(previous)
 }
 
-// Apply theme on boot
-applyTheme(getStoredTheme() ?? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
+favsBtn.onclick = mobileFavs.onclick = () => {
+  const current = activeView()
+  if (current === 'favs') return closeWatchlist()
+  previousViewBeforeFavs = current
+  if (current === 'player') savePlayerSrc(domRefs.playerFrame.src)
+  void showView('favs')
+}
 
-// Theme toggle button
-document.getElementById('themeToggle')?.addEventListener('click', () => {
-  const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
-  const next = current === 'light' ? 'dark' : 'light'
-  applyTheme(next)
-})
+byId('backToHomeFavs').onclick = closeWatchlist
+byId('backToHomeCategory').onclick = goHome
+byId('backToHome').onclick = () => {
+  if (detailOrigin === 'category' && getCurrentCategoryId()) void openCategory(getCurrentCategoryId()!)
+  else if (detailOrigin === 'favs') {
+    previousViewBeforeFavs = 'home'
+    void showView('favs')
+  } else void showView('home')
+}
+byId('backToSeasons').onclick = () => showView('detail')
+byId('backToEpisodes').onclick = () => showView(state.currentSerieType === 'movie' ? 'detail' : 'episodes')
+domRefs.prevEpBtn.onclick = prevEpisode
+domRefs.nextEpBtn.onclick = nextEpisode
 
-// Listen for system theme changes
-window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
-  if (!getStoredTheme()) {
-    applyTheme(e.matches ? 'light' : 'dark')
+// Preserve explicit theme choices across visits.
+const themeButton = byId('themeToggle')
+function updateTheme(): void {
+  const light = document.documentElement.dataset.theme === 'light'
+  themeButton.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f7f5fb' : '#0d0a14')
+}
+themeButton.onclick = () => {
+  const root = document.documentElement
+  const theme = root.dataset.theme === 'light' ? 'dark' : 'light'
+  root.dataset.theme = theme
+  updateTheme()
+  try { localStorage.setItem('kiroshi_theme', theme) } catch { /* Private browsing */ }
+}
+
+window.addEventListener('storage', event => {
+  if (!event.key || event.key === LS_FAVS_KEY) {
+    if (activeView() === 'favs') renderFavorites()
+    updateAllFavIcons()
   }
+  if (!event.key || event.key === LS_WATCHING_KEY) refreshContinueWatchingRow()
 })
 
-mobileNavHome.addEventListener('click', () => {
-  updateMobileNavActive(mobileNavHome)
-  domRefs.playerFrame.src = ''
-  goHome()
-})
-
-mobileNavSearch.addEventListener('click', () => {
-  updateMobileNavActive(mobileNavSearch)
-  domRefs.searchInput.focus()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-})
-
-mobileNavFavs.addEventListener('click', () => {
-  updateMobileNavActive(mobileNavFavs)
-  // Trigger the same toggle as the main favsBtn
-  document.getElementById('favsBtn')!.click()
-})
-
-// ── Storage listener for fav sync ─────
-window.addEventListener('storage', () => {
-  if (views.favs.classList.contains('active')) {
-    openFavs()
-  }
-  updateAllFavIcons()
-  refreshContinueWatchingRow()
-})
-
-// ═══════════════════════════════════════
-// KEYBOARD SHORTCUTS
-// ═══════════════════════════════════════
-
-document.addEventListener('keydown', (e: KeyboardEvent) => {
-  // Handle Escape key in search input
-  if (e.key === 'Escape' && e.target === domRefs.searchInput) {
-    if (getIsSearchTrackingActive()) {
-      e.preventDefault()
-      cancelSearch()
-      return
-    }
-    // If search is not active, just blur the input
-    ;(e.target as HTMLElement).blur()
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
+  if (event.key === 'Escape' && event.target === domRefs.searchInput) {
+    event.preventDefault()
+    if (domRefs.searchInput.value) cancelSearch()
+    else domRefs.searchInput.blur()
     return
   }
-
-  // Let form controls, including options in an open select, handle their keys.
-  if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea')) {
-    return
-  }
-
-  switch (e.key) {
-    case 'Escape':
-      e.preventDefault()
-      if (views.player.classList.contains('active')) {
-        // Back to episodes/detail
-        document.getElementById('backToEpisodes')!.click()
-      } else if (views.episodes.classList.contains('active')) {
-        showView('detail')
-      } else if (views.detail.classList.contains('active')) {
-        backFromDetail()
-      } else if (views.category.classList.contains('active')) {
-        goHome()
-      } else if (views.favs.classList.contains('active')) {
-        goHome()
-      }
-      break
-
-    case 'ArrowLeft':
-      if (views.player.classList.contains('active')) {
-        e.preventDefault()
-        prevEpisode()
-      }
-      break
-
-    case 'ArrowRight':
-      if (views.player.classList.contains('active')) {
-        e.preventDefault()
-        nextEpisode()
-      }
-      break
-
-    case ' ':
-      // Toggle mute on iframe (not possible cross-origin)
-      if (views.player.classList.contains('active')) {
-        e.preventDefault()
-      }
-      break
-
-    case '/':
-      // Focus search
-      e.preventDefault()
-      domRefs.searchInput.focus()
-      break
-
-    case 'g':
-    case 'G':
-      // Go home
-      if (!views.home.classList.contains('active')) {
-        e.preventDefault()
-        goHome()
-      }
-      break
+  if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return
+  const current = activeView()
+  if (event.key === 'Escape') {
+    if (current === 'favs') closeWatchlist()
+    else if (current === 'category') goHome()
+    else if (current === 'detail') byId('backToHome').click()
+    else if (current === 'episodes') void showView('detail')
+    else if (current === 'player') byId('backToEpisodes').click()
+    else if (getIsSearchTrackingActive()) cancelSearch()
+  } else if (event.key === '/') {
+    event.preventDefault()
+    domRefs.searchInput.focus()
+  } else if (event.key.toLowerCase() === 'g') returnHome()
+  else if (current === 'player' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    event.preventDefault()
+    if (event.key === 'ArrowLeft') prevEpisode()
+    else nextEpisode()
   }
 })
 
-// ═══════════════════════════════════════
-// DEEP LINKING (Hash-based routing)
-// ═══════════════════════════════════════
-
-let routeVersion = 0
-async function handleRoute(): Promise<void> {
-  // The skip-to-content anchor is an in-page accessibility link, not a view route.
-  if (window.location.hash === '#mainContent') return
-  const route = parseRoute(window.location.hash)
+// Hash routes may trigger a second navigation after the series request resolves.
+function handleRoute(): void {
+  if (location.hash === '#mainContent') return
+  const route = parseRoute(location.hash)
   const version = ++routeVersion
   handlingRoute = true
   try {
-    if (route.kind === 'home') {
-      goHome()
-    } else if (route.kind === 'watchlist') {
-      openFavs()
-    } else if (route.kind === 'category') {
-      openCategory(route.id)
-    } else if (route.kind === 'anime') {
-      await openAnime(route.id)
-    } else if (route.kind === 'detail') {
-      await openDetail(route.id, route.type)
-      if (route.season && version === routeVersion && state.currentSerieId === route.id && state.currentSerieType === 'tv') {
-        await openSeason(route.season, state._currentTitle ?? domRefs.detailTitle.textContent ?? '')
-      }
+    if (route.kind === 'home') goHome()
+    else if (route.kind === 'search') {
+      if (getIsSearchTrackingActive() && route.query === state.searchQuery) void showView('home')
+      else searchFor(route.query)
+    } else if (route.kind === 'watchlist') void showView('favs')
+    else if (route.kind === 'category') void openCategory(route.id)
+    else if (route.kind === 'anime') void openAnime(route.id)
+    else if (route.kind === 'detail') {
+      void openDetail(route.id, route.type).then(() => {
+        if (route.season && version === routeVersion && state._currentTitle) {
+          void openSeason(route.season, state._currentTitle)
+        }
+      })
     } else {
       history.replaceState(null, '', '#/')
       goHome()
     }
   } finally {
-    if (version === routeVersion) handlingRoute = false
+    handlingRoute = false
   }
 }
 
-window.addEventListener('hashchange', () => { void handleRoute() })
-// Handle initial hash on load
-if (window.location.hash) {
-  void handleRoute()
-}
-
-// ═══════════════════════════════════════
-// BOOT
-// ═══════════════════════════════════════
-
-// Initialize global error handlers
 initErrorHandlers()
-
-// Initialize cleanup listeners
-initCleanup()
-
-// Apple-style header scroll shadow
-const headerEl = document.querySelector('.header')!
-const handleHeaderScroll = () => {
-  if (window.scrollY > 64) {
-    headerEl.classList.add('scrolled')
-  } else {
-    headerEl.classList.remove('scrolled')
-  }
-}
-window.addEventListener('scroll', handleHeaderScroll, { passive: true })
-handleHeaderScroll() // Check initial state
-
-// Setup search
+updateTheme()
+setupGlass()
 setupSearch()
-
-// Load home rows (lazy via observer)
 loadHomeRows()
+updateNavigation(activeView())
+const header = document.querySelector('.header')!
+window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 24), { passive: true })
+window.addEventListener('hashchange', handleRoute)
+if (location.hash) handleRoute()
 
-// Setup parallax
-setupParallax()
-
-// ── Performance Monitoring (DEV only) ─
-if (import.meta.env.DEV) {
-  window.KIROSHI = {
-    state,
-    clearCache,
-    showView,
-    getCacheStats,
-  } as any
-
-  // Log cache stats periodically with cleanup
-  const statsInterval = setInterval(() => {
-    const stats = getCacheStats()
-    console.log('[Performance] Cache stats:', stats)
-  }, 30000) // Every 30 seconds
-
-  window.addEventListener('beforeunload', () => clearInterval(statsInterval))
-  
-  // Report Core Web Vitals
-  if ('PerformanceObserver' in window) {
-    try {
-      // Largest Contentful Paint
-      const lcp = new PerformanceObserver((list) => {
-        const entries = list.getEntries()
-        const last = entries[entries.length - 1]
-        if (last) {
-          console.log('[Web Vitals] LCP:', last.startTime.toFixed(0), 'ms')
-        }
-      })
-      lcp.observe({ entryTypes: ['largest-contentful-paint'] })
-      
-      // First Input Delay
-      const fid = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const fidEntry = entry as any
-          console.log('[Web Vitals] FID:', fidEntry.processingStart.toFixed(0), 'ms')
-        }
-      })
-      fid.observe({ entryTypes: ['first-input'] })
-      
-      // Cumulative Layout Shift
-      let clsValue = 0
-      const cls = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const clsEntry = entry as any
-          if (!clsEntry.hadRecentInput) {
-            clsValue += clsEntry.value
-            console.log('[Web Vitals] CLS:', clsValue.toFixed(3))
-          }
-        }
-      })
-      cls.observe({ entryTypes: ['layout-shift'] })
-    } catch (e) {
-      console.log('[Performance] PerformanceObserver not fully supported')
-    }
-  }
-}
+if (import.meta.env.DEV) window.KIROSHI = { state, clearCache, showView }

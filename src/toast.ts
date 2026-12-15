@@ -2,6 +2,7 @@
 // TOAST NOTIFICATIONS
 // ═══════════════════════════════════════
 
+import { escHtml } from './views/utils.js'
 import type { ToastType, ToastConfig } from './types.js'
 
 const TOAST_DURATION: number = 3000
@@ -16,7 +17,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
       <path d="M13.5 4.5l-7 7L3 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/>
     </svg>`,
-    accent: '#4ADE80',
+    accent: '#d6acff',
   },
   info: {
     icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -24,7 +25,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
       <path d="M8 7v3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       <circle cx="8" cy="5" r="0.75" fill="currentColor"/>
     </svg>`,
-    accent: '#60A5FA',
+    accent: '#cebbff',
   },
   warning: {
     icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -38,7 +39,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
     icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
     </svg>`,
-    accent: '#0D9488',
+    accent: '#ffa1b4',
   },
 }
 
@@ -60,7 +61,7 @@ export function showToast(message: string, type: ToastType = 'info', duration: n
   // Remove oldest toast if max reached
   if (toasts.length >= TOAST_MAX) {
     const oldest = toasts.shift()
-    if (oldest) removeToast(oldest)
+    oldest?.querySelector('button')?.click()
   }
 
   const toast = document.createElement('div')
@@ -68,7 +69,7 @@ export function showToast(message: string, type: ToastType = 'info', duration: n
   toast.setAttribute('role', 'status')
   toast.innerHTML = `
     <span class="toast-icon">${toastType.icon}</span>
-    <span class="toast-message">${escapeHtml(message)}</span>
+    <span class="toast-message">${escHtml(message)}</span>
     <button class="toast-close" aria-label="Dismiss notification">
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
         <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -82,45 +83,17 @@ export function showToast(message: string, type: ToastType = 'info', duration: n
   container.appendChild(toast)
   toasts.push(toast)
 
-  // Trigger enter animation
-  requestAnimationFrame(() => {
-    toast.classList.add('toast-enter')
-  })
+  requestAnimationFrame(() => toast.classList.add('toast-enter'))
 
-  // Close button
-  const closeBtn = toast.querySelector<HTMLButtonElement>('.toast-close')
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => removeToast(toast))
+  function dismiss(): void {
+    clearTimeout(timer)
+    toasts = toasts.filter(t => t !== toast)
+    toast.classList.remove('toast-enter')
+    toast.addEventListener('transitionend', () => toast.remove(), { once: true })
+    setTimeout(() => toast.remove(), 260)
   }
 
-  // Auto-dismiss
-  const timer = setTimeout(() => removeToast(toast), duration)
-  ;(toast as any)._timer = timer
-
+  const timer = setTimeout(dismiss, duration)
+  toast.querySelector('button')!.onclick = dismiss
   return toast
-}
-
-function removeToast(toast: HTMLElement): void {
-  if ((toast as any)._removed) return
-  ;(toast as any)._removed = true
-
-  clearTimeout((toast as any)._timer)
-  toast.classList.remove('toast-enter')
-  toast.classList.add('toast-exit')
-
-  // Remove from DOM after animation
-  toast.addEventListener('transitionend', () => {
-    if (toast.parentNode) toast.parentNode.removeChild(toast)
-  }, { once: true })
-
-  // Fallback removal
-  setTimeout(() => {
-    if (toast.parentNode) toast.parentNode.removeChild(toast)
-  }, 400)
-
-  toasts = toasts.filter(t => t !== toast)
-}
-
-function escapeHtml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }

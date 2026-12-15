@@ -13,11 +13,8 @@ export const IMG_BASE: string = 'https://image.tmdb.org/t/p'
 // ═══════════════════════════════════════
 // PERFORMANCE CONSTANTS
 // ═══════════════════════════════════════
-export const CACHE_TTL: number = 1000 * 60 * 30 // 30 minutes
 export const CACHE_KEY: string = 'kiroshi_api_cache'
-export const PARALLAX_THROTTLE_MS: number = 16 // ~60fps max
-export const SEARCH_DEBOUNCE_MS: number = 700
-export const PREFETCH_DELAY_MS: number = 50
+export const SEARCH_DEBOUNCE_MS: number = 320
 export const ROW_OBSERVER_MARGIN: string = '200px'
 export const SKELETON_COUNT_HOME: number = 8
 export const SKELETON_COUNT_SEARCH: number = 6
@@ -166,16 +163,12 @@ export const CLASSES = {
   VIEW_ACTIVE: 'active',
   HIDDEN: 'hidden',
   RESULT_CARD: 'result-card',
-  SKELETON: 'skeleton',
   FAV_BTN: 'fav-btn',
-  FAV_ACTIVE: 'active',
-  HOME_ROW: 'home-row',
-  SEASON_CARD: 'season-card',
   EPISODE_ITEM: 'episode-item',
 } as const
 
 // ═══════════════════════════════════════
-// HOME ROWS CONFIG (order shuffled on load)
+// HOME ROWS CONFIG
 // ═══════════════════════════════════════
 export const HOME_ROWS: ReadonlyArray<HomeRowConfig> = [
   { id: 'top-series', title: 'Top Rated Series', path: '/tv/top_rated' },

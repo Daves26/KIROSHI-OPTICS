@@ -7,12 +7,10 @@ import type {
   AniListSearchResponse,
   AniListPageInfo,
   AniListAiringSchedule,
-  AniListRelation,
-  AniListRecommendation,
   NormalizedAnime,
   AniListDetailResponse,
 } from './types.js'
-import { readCache, writeCache, clearCachePrefix } from './cache.js'
+import { readCache, writeCache } from './cache.js'
 
 const ANILIST_API: string = 'https://graphql.anilist.co'
 
@@ -20,39 +18,7 @@ const ANILIST_API: string = 'https://graphql.anilist.co'
 // GraphQL Fragments — DRY for all queries
 // ═══════════════════════════════════════
 
-/**
- * Core media fields reused across all queries.
- * Keeps queries DRY and easier to maintain.
- */
-const MEDIA_FRAGMENT: string = `
-  fragment MediaFields on Media {
-    id
-    title {
-      romaji
-      english
-      native
-    }
-    coverImage {
-      large
-      medium
-    }
-    bannerImage
-    episodes
-    season
-    seasonYear
-    format
-    status
-    averageScore
-    genres
-    description
-    isAdult
-  }
-`
-
-/**
- * Lightweight fields for list/grid queries (trending, popular, top rated).
- * Excludes heavy fields like description to reduce payload.
- */
+// Search and shelves need only the fields displayed by a card.
 const MEDIA_LIST_FRAGMENT: string = `
   fragment MediaListFields on Media {
     id
@@ -78,7 +44,7 @@ const MEDIA_LIST_FRAGMENT: string = `
 
 // GraphQL queries
 const SEARCH_QUERY: string = `
-${MEDIA_FRAGMENT}
+${MEDIA_LIST_FRAGMENT}
 query ($search: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
     pageInfo {
@@ -88,7 +54,7 @@ query ($search: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
       hasNextPage
     }
     media(search: $search, type: ANIME, sort: $sort, isAdult: false) {
-      ...MediaFields
+      ...MediaListFields
     }
   }
 }`
@@ -116,19 +82,6 @@ query ($page: Int, $perPage: Int) {
       hasNextPage
     }
     media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
-      ...MediaListFields
-    }
-  }
-}`
-
-const TOP_RATED_QUERY: string = `
-${MEDIA_LIST_FRAGMENT}
-query ($page: Int, $perPage: Int) {
-  Page(page: $page, perPage: $perPage) {
-    pageInfo {
-      total
-    }
-    media(type: ANIME, sort: SCORE_DESC, isAdult: false) {
       ...MediaListFields
     }
   }
@@ -167,37 +120,6 @@ query ($id: Int) {
         name
       }
     }
-    relations {
-      edges {
-        relationType
-        node {
-          id
-          title {
-            romaji
-            english
-          }
-          coverImage {
-            medium
-          }
-          format
-        }
-      }
-    }
-    recommendations {
-      nodes {
-        mediaRecommendation {
-          id
-          title {
-            romaji
-            english
-          }
-          coverImage {
-            medium
-          }
-          format
-        }
-      }
-    }
   }
 }`
 
@@ -219,19 +141,6 @@ const RETRY_DELAY_MS: number = 1500
 interface GraphQLResponse<T = unknown> {
   data: T
   errors?: Array<{ message: string; locations?: Array<{ line: number; column: number }> }>
-}
-
-/**
- * Custom error that carries retry-after information
- */
-export class RateLimitError extends Error {
-  public readonly retryAfterMs: number
-
-  constructor(retryAfterMs: number) {
-    super(`Rate limited. Retry after ${retryAfterMs}ms`)
-    this.name = 'RateLimitError'
-    this.retryAfterMs = retryAfterMs
-  }
 }
 
 async function anilistQuery<T = unknown>(
@@ -321,14 +230,6 @@ export async function searchAnime(
   }
 }
 
-export async function getTrendingAnime(page: number = 1, perPage: number = 20): Promise<NormalizedAnime[]> {
-  return (await getTrendingAnimePage(page, perPage)).results
-}
-
-export async function getPopularAnime(page: number = 1, perPage: number = 20): Promise<NormalizedAnime[]> {
-  return (await getPopularAnimePage(page, perPage)).results
-}
-
 export interface AnimePage {
   results: NormalizedAnime[]
   hasNextPage: boolean
@@ -344,38 +245,8 @@ export async function getPopularAnimePage(page: number = 1, perPage: number = 20
   return { results: data.Page.media.map(normalizeAnime), hasNextPage: data.Page.pageInfo.hasNextPage }
 }
 
-export async function getTopRatedAnime(page: number = 1, perPage: number = 20): Promise<NormalizedAnime[]> {
-  const data = await anilistQuery<{ Page: { media: AniListMedia[] } }>(TOP_RATED_QUERY, { page, perPage })
-  return data.Page.media.map(normalizeAnime)
-}
-
 export async function getAnimeDetail(id: number): Promise<AniListDetailResponse> {
-  interface MediaDetailResponse {
-    Media: AniListMedia & {
-      studios?: { nodes: Array<{ name: string }> }
-      airingSchedule?: { nodes: Array<{ episode: number; airingAt: number }> }
-      relations?: { edges: Array<{
-        relationType: string
-        node: {
-          id: number
-          title: { romaji: string; english: string }
-          coverImage?: { medium: string }
-          format: string
-        }
-      }> }
-      recommendations?: { nodes: Array<{
-        mediaRecommendation?: {
-          id: number
-          title: { romaji: string; english: string }
-          coverImage?: { medium: string }
-          format: string
-        }
-      }> }
-    }
-  }
-  
-  const data = await anilistQuery<MediaDetailResponse>(MEDIA_DETAIL_QUERY, { id })
-  
+  const data = await anilistQuery<{ Media: AnimeDetails }>(MEDIA_DETAIL_QUERY, { id })
   return normalizeAnimeDetail(data.Media)
 }
 
@@ -408,72 +279,21 @@ function normalizeAnime(media: AniListMedia): NormalizedAnime {
   }
 }
 
-function normalizeAnimeDetail(media: AniListMedia & {
+type AnimeDetails = AniListMedia & {
   studios?: { nodes: Array<{ name: string }> }
-  airingSchedule?: { nodes: Array<{ episode: number; airingAt: number }> }
-  relations?: { edges: Array<{
-    relationType: string
-    node: {
-      id: number
-      title: { romaji: string; english: string }
-      coverImage?: { medium: string }
-      format: string
-    }
-  }> }
-  recommendations?: { nodes: Array<{
-    mediaRecommendation?: {
-      id: number
-      title: { romaji: string; english: string }
-      coverImage?: { medium: string }
-      format: string
-    }
-  }> }
-}): AniListDetailResponse {
+  airingSchedule?: { nodes: AniListAiringSchedule[] }
+}
+
+function normalizeAnimeDetail(media: AnimeDetails): AniListDetailResponse {
   const normalized: NormalizedAnime = normalizeAnime(media)
 
   // Add studios
   const studios: string[] = media.studios?.nodes?.map(s => s.name) ?? []
 
-  // Add airing schedule (for filtering unreleased episodes)
-  const airingSchedule: AniListAiringSchedule[] = media.airingSchedule?.nodes?.map(node => ({
-    episode: node.episode,
-    airingAt: node.airingAt, // Unix timestamp
-  })) ?? []
-
-  // Add relations (sequels, prequels, etc.)
-  const relations: AniListRelation[] = media.relations?.edges?.map(edge => ({
-    relationType: edge.relationType,
-    id: edge.node.id,
-    title: edge.node.title.english || edge.node.title.romaji,
-    poster: edge.node.coverImage?.medium,
-    format: edge.node.format,
-  })) ?? []
-
-  // Add recommendations
-  const recommendations: AniListRecommendation[] = media.recommendations?.nodes
-    ?.filter(n => n.mediaRecommendation != null)
-    ?.map(n => ({
-      id: n.mediaRecommendation!.id,
-      title: n.mediaRecommendation!.title.english || n.mediaRecommendation!.title.romaji,
-      poster: n.mediaRecommendation!.coverImage?.medium,
-      format: n.mediaRecommendation!.format,
-    })) ?? []
-
-  return {
-    ...normalized,
-    studios,
-    airingSchedule,
-    relations,
-    recommendations,
-  }
+  return { ...normalized, studios, airingSchedule: media.airingSchedule?.nodes ?? [] }
 }
 
 // Utility: strip HTML tags from AniList descriptions (regex-based, no DOM manipulation)
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
-}
-
-// Clear AniList cache
-export function clearAnilistCache(): void {
-  clearCachePrefix(CACHE_KEY)
 }

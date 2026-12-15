@@ -15,10 +15,13 @@ let lastEpisodesTitle: string | null = null
 let lastCategoryTitle: string | null = null
 
 // Track last player src to restore after watchlist/other overlays
-let lastPlayerSrc: string = ''
+let lastPlayerSrc = ''
+let lastPlayerTitle: string | null = null
+let navigation = 0
 
 export type Route =
   | { kind: 'home' | 'watchlist' | 'invalid' }
+  | { kind: 'search'; query: string }
   | { kind: 'anime'; id: number }
   | { kind: 'category'; id: string }
   | { kind: 'detail'; type: 'movie' | 'tv'; id: number; season?: number }
@@ -26,6 +29,12 @@ export type Route =
 export function parseRoute(hash: string): Route {
   if (!hash || hash === '#/') return { kind: 'home' }
   if (hash === '#/watchlist') return { kind: 'watchlist' }
+  if (hash.startsWith('#/search/')) {
+    try {
+      const query = decodeURIComponent(hash.slice(9)).trim()
+      if (query) return { kind: 'search', query }
+    } catch { return { kind: 'invalid' } }
+  }
   const category = /^#\/category\/([a-z0-9-]+)$/.exec(hash)
   if (category?.[1] && getCategory(category[1])) return { kind: 'category', id: category[1] }
   const anime = /^#\/anime\/([1-9]\d*)$/.exec(hash)
@@ -65,7 +74,7 @@ export function initRouter(viewRefs: ViewRefs): void {
 
 // Focus targets for each view
 const FOCUS_TARGETS: Record<ViewName, string> = {
-  home: '#logoBtn',
+  home: '#mainContent',
   category: '#backToHomeCategory',
   detail: '#backToHome',
   episodes: '#backToSeasons',
@@ -74,102 +83,56 @@ const FOCUS_TARGETS: Record<ViewName, string> = {
 }
 
 export function showView(name: ViewName, onPlayerExit?: () => void): Promise<void> {
-  // If leaving player, clear src to stop audio/video
-  if (name !== 'player' && onPlayerExit) {
-    onPlayerExit()
+  const version = ++navigation
+  const same = views[name]?.classList.contains(CLASSES.VIEW_ACTIVE)
+  if (name !== 'player' && views.player?.classList.contains(CLASSES.VIEW_ACTIVE)) onPlayerExit?.()
+  const titles = {
+    home: TITLES.home, favs: TITLES.favs, category: lastCategoryTitle,
+    detail: lastDetailTitle, episodes: lastEpisodesTitle, player: lastPlayerTitle,
+  }
+  document.title = titles[name] || TITLES.home
+  if (name !== 'detail') resetJsonLd()
+
+  function update(): void {
+    if (version !== navigation) return
+    for (const [key, view] of Object.entries(views)) view.classList.toggle(CLASSES.VIEW_ACTIVE, key === name)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    if (name === 'home' && document.activeElement?.id === 'searchInput') return
+    document.querySelector<HTMLElement>(FOCUS_TARGETS[name])?.focus({ preventScroll: true })
   }
 
-  // The transition's update callback may run after this function returns.
-  // Callers that need the new view to be active can await updateCallbackDone.
-  let viewReady: Promise<void>
-  if (document.startViewTransition) {
+  if (!same && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     try {
-      const transition = document.startViewTransition(() => {
-        updateViewClasses(name)
-      })
-      viewReady = transition.updateCallbackDone.then(() => undefined, () => undefined)
+      const transition = document.startViewTransition(update)
+      // Skipping an animation rejects ready, but its DOM update still runs.
+      void transition.ready?.catch(() => {})
+      return transition.updateCallbackDone.then(() => undefined)
     } catch {
-      updateViewClasses(name)
-      viewReady = Promise.resolve()
+      // A browser may expose the API but refuse a transition in a hidden document.
     }
-  } else {
-    updateViewClasses(name)
-    viewReady = Promise.resolve()
   }
-
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-
-  // Update page title for views with static titles (home, favs)
-  // Dynamic titles (detail, episodes, player) are set by their own functions
-  if (name === 'home' || name === 'favs') {
-    updatePageTitle(TITLES[name])
-    // Clear dynamic title cache when going home or to favs
-    lastDetailTitle = null
-    lastEpisodesTitle = null
-  } else if (name === 'category' && lastCategoryTitle) {
-    updatePageTitle(lastCategoryTitle)
-  } else if (name === 'detail' && lastDetailTitle) {
-    // Restore last detail title when navigating back from player
-    updatePageTitle(lastDetailTitle)
-  } else if (name === 'episodes' && lastEpisodesTitle) {
-    // Restore last episodes title when navigating back from player
-    updatePageTitle(lastEpisodesTitle)
-  }
-
-  // Reset JSON-LD when leaving detail view
-  if (name !== 'detail') {
-    resetJsonLd()
-  }
-
-  // ACCESSIBILITY: Focus management after view change
-  requestAnimationFrame(() => {
-    const focusTarget = document.querySelector<HTMLElement>(FOCUS_TARGETS[name])
-    if (focusTarget && isFocusable(focusTarget)) {
-      focusTarget.focus({ preventScroll: true })
-    }
-  })
-  return viewReady
-}
-
-function isFocusable(el: HTMLElement): boolean {
-  const isButton = el instanceof HTMLButtonElement
-  const isDisabled = isButton && (el as HTMLButtonElement).disabled
-  return el && !isDisabled && el.offsetParent !== null
-}
-
-function updateViewClasses(name: ViewName): void {
-  Object.values(views).forEach(v => v.classList.remove(CLASSES.VIEW_ACTIVE))
-  views[name]?.classList.add(CLASSES.VIEW_ACTIVE)
-}
-
-export function updatePageTitle(titleOrView: string): void {
-  const title = (TITLES as any)[titleOrView] ?? titleOrView
-
-  const el = document.getElementById('pageTitle')
-  if (el) {
-    el.textContent = title
-  } else {
-    document.title = title
-  }
+  update()
+  return Promise.resolve()
 }
 
 export function setDetailTitle(name: string): void {
   lastDetailTitle = TITLES.detail(name)
-  updatePageTitle(lastDetailTitle)
+  document.title = lastDetailTitle
 }
 
 export function setCategoryTitle(name: string): void {
   lastCategoryTitle = `${name} — KIROSHI OPTICS`
-  updatePageTitle(lastCategoryTitle)
+  document.title = lastCategoryTitle
 }
 
 export function setEpisodesTitle(name: string, season: number): void {
   lastEpisodesTitle = TITLES.episodes(name, season)
-  updatePageTitle(lastEpisodesTitle)
+  document.title = lastEpisodesTitle
 }
 
 export function setPlayerTitle(title: string): void {
-  updatePageTitle(TITLES.player(title))
+  lastPlayerTitle = TITLES.player(title)
+  document.title = lastPlayerTitle
 }
 
 // Default JSON-LD schema for non-detail views

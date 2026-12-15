@@ -26,20 +26,6 @@ export function debounce<T extends (...args: any[]) => any>(fn: T, delay: number
 }
 
 /**
- * Throttle function calls.
- */
-export function throttle<T extends (...args: any[]) => any>(fn: T, limit: number): (...args: Parameters<T>) => void {
-  let inThrottle = false
-  return (...args: Parameters<T>) => {
-    if (!inThrottle) {
-      fn(...args)
-      inThrottle = true
-      setTimeout(() => { inThrottle = false }, limit)
-    }
-  }
-}
-
-/**
  * Normalize a title for comparison.
  */
 export function normalizeTitle(title: string): string {
@@ -48,20 +34,4 @@ export function normalizeTitle(title: string): string {
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-/**
- * Fisher-Yates shuffle.
- */
-export function shuffleArray<T>(arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tempI = arr[i]
-    const tempJ = arr[j]
-    if (tempI !== undefined && tempJ !== undefined) {
-      arr[i] = tempJ
-      arr[j] = tempI
-    }
-  }
-  return arr
 }

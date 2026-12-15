@@ -61,4 +61,50 @@ describe('hash routing', () => {
       else Reflect.deleteProperty(document, 'startViewTransition')
     }
   })
+
+  it('accepts shared searches and rejects malformed or empty queries', () => {
+    expect(parseRoute('#/search/Blade%20Runner')).toEqual({ kind: 'search', query: 'Blade Runner' })
+    expect(parseRoute('#/search/%')).toEqual({ kind: 'invalid' })
+    expect(parseRoute('#/search/%20')).toEqual({ kind: 'invalid' })
+  })
+
+  it('does not animate a change when reduced motion is enabled', async () => {
+    const views = { home: document.createElement('section'), detail: document.createElement('section') } as ViewRefs
+    initRouter(views)
+    const motion = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    const transition = vi.fn()
+    const previous = Object.getOwnPropertyDescriptor(document, 'startViewTransition')
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: transition })
+    try {
+      await showView('detail')
+      expect(transition).not.toHaveBeenCalled()
+      expect(views.detail.classList.contains('active')).toBe(true)
+    } finally {
+      motion.mockRestore()
+      if (previous) Object.defineProperty(document, 'startViewTransition', previous)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    }
+  })
+
+  it('ignores late transition callbacks after rapid navigation', async () => {
+    const views = { home: document.createElement('section'), detail: document.createElement('section') } as ViewRefs
+    initRouter(views)
+    views.home.classList.add('active')
+    let apply!: () => void
+    const previous = Object.getOwnPropertyDescriptor(document, 'startViewTransition')
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: (callback: () => void) => ({
+      updateCallbackDone: new Promise<void>(resolve => { apply = () => { callback(); resolve() } }),
+    }) })
+    try {
+      const pending = showView('detail')
+      await showView('home')
+      apply()
+      await pending
+      expect(views.home.classList.contains('active')).toBe(true)
+      expect(views.detail.classList.contains('active')).toBe(false)
+    } finally {
+      if (previous) Object.defineProperty(document, 'startViewTransition', previous)
+      else Reflect.deleteProperty(document, 'startViewTransition')
+    }
+  })
 })

@@ -1,133 +1,78 @@
 import { CLASSES } from '../constants.js'
-import { throttle } from './utils.js'
-import { dom } from './context.js'
+import { getFavorites, isFavorite, mediaKey, toggleFavorite } from '../state.js'
+import { showToast } from '../toast.js'
+import type { MediaItem } from '../types.js'
 
-// ═══════════════════════════════════════
-// LOADER
-// ═══════════════════════════════════════
-
-export function setLoading(on: boolean): void {
-  dom.loader?.classList.toggle(CLASSES.HIDDEN, !on)
+export function icon(name: 'back' | 'forward' | 'heart' | 'check' | 'star' | 'cross' | 'play' | 'scan'): string {
+  return `<svg aria-hidden="true"><use href="#${name}"/></svg>`
 }
 
-// ═══════════════════════════════════════
-// SKELETON CARDS
-// ═══════════════════════════════════════
-
-export function buildSkeletonCard(height: string = '262px'): HTMLElement {
+export function buildSkeletonCard(): HTMLElement {
   const card = document.createElement('div')
-  card.className = `${CLASSES.RESULT_CARD} ${CLASSES.SKELETON}`
-  card.style.height = height
+  card.className = `${CLASSES.RESULT_CARD} skeleton-card`
+  card.setAttribute('aria-hidden', 'true')
+  card.innerHTML = '<div class="result-poster skeleton"></div><div class="result-info"></div>'
   return card
 }
 
-// ═══════════════════════════════════════
-// DETAIL VIEW SKELETON
-// ═══════════════════════════════════════
-
-export function buildDetailSkeleton(type: 'movie' | 'tv' | 'anime' = 'movie'): HTMLElement {
+export function buildDetailSkeleton(): HTMLElement {
   const container = document.createElement('div')
-  container.className = 'detail-skeleton'
-
-  const posterHeight = type === 'anime' ? '360px' : '390px'
-
+  container.className = 'movie-detail detail-skeleton'
+  container.setAttribute('aria-hidden', 'true')
   container.innerHTML = `
-    <div class="movie-detail">
-      <div class="movie-poster">
-        <div class="skeleton" style="height: ${posterHeight}; border-radius: var(--radius-sm);"></div>
-      </div>
-      <div class="movie-info">
-        <div class="skeleton" style="height: 36px; width: 70%; margin-bottom: 16px;"></div>
-        <div class="movie-meta-row">
-          <div class="skeleton meta-chip" style="height: 24px; width: 60px;"></div>
-          <div class="skeleton meta-chip" style="height: 24px; width: 80px;"></div>
-          <div class="skeleton meta-chip" style="height: 24px; width: 100px;"></div>
-        </div>
-        <div style="margin-top: 24px;">
-          <div class="skeleton" style="height: 16px; width: 100%; margin-bottom: 8px;"></div>
-          <div class="skeleton" style="height: 16px; width: 90%; margin-bottom: 8px;"></div>
-          <div class="skeleton" style="height: 16px; width: 75%;"></div>
-        </div>
-        <div class="flex gap-2" style="margin-top: 24px;">
-          <div class="skeleton" style="height: 44px; width: 140px; border-radius: var(--radius-sm);"></div>
-          <div class="skeleton" style="height: 44px; width: 140px; border-radius: var(--radius-sm);"></div>
-        </div>
-      </div>
-    </div>
-    ${type === 'tv' ? `
-    <div class="seasons-section" style="margin-top: 48px;">
-      <div class="skeleton" style="height: 24px; width: 120px; margin-bottom: 16px;"></div>
-      <div class="seasons-grid-scroll">
-        <div class="skeleton" style="height: 200px; width: 140px; display: inline-block; margin-right: 12px;"></div>
-        <div class="skeleton" style="height: 200px; width: 140px; display: inline-block; margin-right: 12px;"></div>
-        <div class="skeleton" style="height: 200px; width: 140px; display: inline-block; margin-right: 12px;"></div>
-      </div>
-    </div>
-    ` : ''}
-  `
-
+    <div class="movie-poster skeleton"></div>
+    <div class="movie-info">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>`
   return container
 }
 
-// ═══════════════════════════════════════
-// EPISODE SKELETON CARDS
-// ═══════════════════════════════════════
-
-export function buildEpisodeSkeleton(count: number = 6): DocumentFragment {
+export function buildEpisodeSkeleton(): DocumentFragment {
   const fragment = document.createDocumentFragment()
-
-  for (let i = 0; i < count; i++) {
-    const epCard = document.createElement('div')
-    epCard.className = 'episode-item skeleton'
-    epCard.style.height = '90px'
-    fragment.appendChild(epCard)
+  for (let i = 0; i < 6; i++) {
+    const card = document.createElement('div')
+    card.className = 'episode-item skeleton'
+    card.setAttribute('aria-hidden', 'true')
+    fragment.appendChild(card)
   }
-
   return fragment
 }
 
-// ═══════════════════════════════════════
-// IMAGE PREFETCHER
-// ═══════════════════════════════════════
-
-const prefetchCache = new Set<string>()
-const prefetchQueue: string[] = []
-let prefetching = false
-
-export function prefetchImage(src: string): void {
-  if (!src || prefetchCache.has(src)) return
-  prefetchCache.add(src)
-  prefetchQueue.push(src)
-  if (!prefetching) processPrefetchQueue()
+// Keep links usable in a new tab, including modified clicks.
+export function navigateInPlace(event: MouseEvent, open: () => void): void {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  event.preventDefault()
+  open()
 }
 
-function processPrefetchQueue(): void {
-  if (prefetchQueue.length === 0) {
-    prefetching = false
-    return
+function paintSave(button: HTMLButtonElement, saved: boolean): void {
+  const compact = button.classList.contains(CLASSES.FAV_BTN)
+  const label = saved ? 'Remove from' : 'Add to'
+  button.setAttribute('aria-pressed', String(saved))
+  button.setAttribute('aria-label', `${label} watchlist — ${button.dataset.title}`)
+  button.innerHTML = compact ? icon('heart') :
+    `${icon(saved ? 'check' : 'heart')}<span>${saved ? 'Saved' : 'Save'}</span>`
+}
+
+export function bindSave(button: HTMLButtonElement, item: MediaItem): void {
+  button.dataset.favorite = mediaKey(item)
+  button.dataset.title = item.title
+  paintSave(button, isFavorite(item))
+  button.onclick = () => {
+    try {
+      const saved = toggleFavorite(item)
+      if (button.getAttribute('aria-pressed') !== String(saved)) paintSave(button, saved)
+      showToast(saved ? `Added “${item.title}” to Watchlist` : `Removed “${item.title}” from Watchlist`, saved ? 'success' : 'info')
+    } catch {
+      showToast('Could not update Watchlist. Check browser storage and try again.', 'error')
+    }
   }
-  prefetching = true
-  const link = document.createElement('link')
-  link.rel = 'prefetch'
-  link.as = 'image'
-  link.href = prefetchQueue.shift()!
-  document.head.appendChild(link)
-  setTimeout(processPrefetchQueue, 50)
 }
 
-// ═══════════════════════════════════════
-// PARALLAX
-// ═══════════════════════════════════════
-
-export function setupParallax(): void {
-  const orbs = document.querySelector('.bg-orbs')
-  const handleParallax = throttle((e: MouseEvent) => {
-    const x = (e.clientX / window.innerWidth - 0.5) * 20
-    const y = (e.clientY / window.innerHeight - 0.5) * 20
-    requestAnimationFrame(() => {
-      if (orbs) (orbs as HTMLElement).style.transform = `translate(${-x}px, ${-y}px)`
-    })
-  }, 16)
-
-  window.addEventListener('mousemove', handleParallax, { passive: true })
+export function updateAllFavIcons(): void {
+  const favorites = getFavorites()
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('button[data-favorite]')) {
+    const saved = !!favorites[btn.dataset.favorite!]
+    if (btn.getAttribute('aria-pressed') !== String(saved)) paintSave(btn, saved)
+  }
 }
