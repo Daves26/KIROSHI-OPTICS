@@ -118,7 +118,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .hero-art { position: absolute; inset: calc(-1 * var(--bar)) 0 0; z-index: -1; overflow: hidden; background: #0d0a14 }
 .hero-art img {
   width: max(71%, 565px); height: 100%; position: absolute; right: 0;
-  object-position: var(--focus) 48%; opacity: 0; transform: scale(1.025);
+  object-position: center 48%; opacity: 0; transform: scale(1.025);
   mask-image: linear-gradient(90deg, transparent, black 26%);
   transition: opacity .55s var(--ease), transform .9s var(--ease);
 }
@@ -137,7 +137,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .eyebrow { display: flex; align-items: center; gap: 9px; font: 600 11px var(--display); color: var(--accent); letter-spacing: .21em; text-transform: uppercase }
 .eyebrow svg { width: 16px; height: 16px }
 .hero-title, .movie-title { letter-spacing: -.035em; margin: 10px 0 12px; line-height: 1.07 }
-.hero-title { font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #0b061633 }
+.hero-title { max-width: min(55vw, 840px); font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #0b061688 }
+.hero-title.long { font-size: clamp(26px, 3.7vw, 56px) }
 .hero-facts, .score, .result-meta { display: flex; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums }
 .hero-facts { gap: 10px; flex-wrap: wrap; font-size: clamp(13px, 1.08vw, 16px) }
 .hero-facts > span { display: inline-flex; align-items: center }
@@ -148,6 +149,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .hero-facts > .score::before { margin-right: 6px }
 .score svg { width: 13px; height: 13px; color: var(--star) }
 .actions { gap: 12px; margin-top: 24px }
+.hero .actions { width: fit-content }
 .hero.unavailable { min-height: 200px }
 .hero-caption, .search-results, .movie-detail, .episodes-content[aria-busy=false], .empty { animation: enter .35s var(--ease) }
 
@@ -193,10 +195,10 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .save { min-width: 112px }
 .save[aria-pressed=true] { color: white; background-color: #56268ed9 }
 .pager { padding: 0; gap: 0; flex: none; height: auto }
-.pager button { width: 44px; height: 44px; border-radius: inherit }
+.pager button { position: relative; width: 44px; height: 44px; border-radius: inherit }
 .pager button:focus-visible { outline-offset: -4px }
 .pager button + button::before {
-  content: ''; position: absolute; width: 1px; height: 17px; left: 50%; pointer-events: none;
+  content: ''; position: absolute; width: 1px; height: 17px; left: 0; pointer-events: none;
   background: linear-gradient(transparent, currentColor 24%, currentColor 76%, transparent); opacity: .3;
 }
 .hero-nav { position: absolute; bottom: 12%; right: var(--edge) }
@@ -428,14 +430,15 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .search-pill input { font-size: 16px }
   .search-pill input::placeholder { font-size: 13px }
   .hero { align-items: end; min-height: clamp(268px, 64vw, 315px) }
-  .hero-art img { width: 100%; mask-image: none; object-position: var(--focus) center }
+  .hero-art img { width: 100%; mask-image: none; object-position: 34% center }
   .hero-art::after {
     background: linear-gradient(to top, var(--bg) 0%, #160c24aa 34%, transparent 76%),
       linear-gradient(90deg, #10091cc7, #180e2d3d 55%, transparent);
   }
   .hero-copy { padding: 64px 0 23px }
   .eyebrow { font-size: 10px }
-  .hero-title { font-size: clamp(29px, 8vw, 40px); margin: 7px 0 9px }
+  .hero-title { max-width: 100%; font-size: clamp(29px, 8vw, 40px); margin: 7px 0 9px }
+  .hero-title.long { font-size: clamp(22px, 6vw, 32px) }
   .hero-facts { gap: 7px; font-size: 12px }
   .hero-facts > span + span::before { margin-right: 7px }
   .hero-facts > .score::before { margin-right: 3px }
@@ -494,7 +497,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 }
 @media (max-width: 370px) {
   .actions .glass { padding-inline: 10px; gap: 5px }
-  .hero-nav button { width: 39px }
   .header-inner { gap: 6px }
   .search-pill input::placeholder { font-size: 12px }
   .hero-title { font-size: 27px }
