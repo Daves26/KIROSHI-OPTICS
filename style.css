@@ -548,9 +548,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 
 @media (max-width: 680px) {
   #homeView .hero {
-    /* The 64px top inset gives the hero's pause control its own space. */
     min-height: clamp(240px, 59vw, 300px);
-    padding: 64px var(--edge) 24px;
+    padding: 32px var(--edge) 24px;
     align-content: end;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 10px;
@@ -627,12 +626,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   }
 }
 @media (max-width: 680px) and (max-height: 420px) {
-  #homeView .hero { min-height: 214px; padding-block: 60px 18px }
+  #homeView .hero { min-height: 214px; padding-block: 24px 18px }
 }
 @media (forced-colors: active) {
   .home-rows :is(.fav-btn, .remove-btn) { border: 1px solid ButtonText }
 }
-
-/* First keyboard control in the feature, separate from the manual pager. */
-.hero-rotation { position: absolute; top: 12px; right: var(--edge); width: 44px; height: 44px; padding: 0 }
-.hero-rotation svg { width: 22px; height: 22px }

@@ -66,9 +66,6 @@ export function initHero(hero: HTMLElement): void {
   const link = hero.querySelector<HTMLAnchorElement>('#heroDetails')!
   const save = hero.querySelector<HTMLButtonElement>('#heroSave')!
   const nav = hero.querySelector<HTMLElement>('.hero-nav')!
-  const rotate = hero.querySelector<HTMLButtonElement>('#heroRotate')!
-  const playIcon = rotate.querySelector('[data-rotation-play]')!
-  const pauseIcon = rotate.querySelector('[data-rotation-pause]')!
   const previous = hero.querySelector<HTMLButtonElement>('#heroPrev')!
   const next = hero.querySelector<HTMLButtonElement>('#heroNext')!
   const slides: { data: Feature; image: HTMLImageElement }[] = []
@@ -76,24 +73,22 @@ export function initHero(hero: HTMLElement): void {
   let current = 0
   let visible = false
   let hovering = false
-  let rotationRequested = !motion.matches
-  let pointerRequest: boolean | undefined
   let timer: number | undefined
+
+  function canRotate(): boolean {
+    return !motion.matches && !document.hidden && visible && slides.length > 1 &&
+      !hovering && !hero.contains(document.activeElement)
+  }
 
   function schedule(): void {
     window.clearTimeout(timer)
-    const canRotate = !motion.matches && slides.length > 1
-    rotate.hidden = !canRotate
-    const label = rotationRequested ? 'Pause featured rotation' : 'Start featured rotation'
-    rotate.setAttribute('aria-label', label)
-    rotate.title = label
-    pauseIcon.toggleAttribute('hidden', !rotationRequested)
-    playIcon.toggleAttribute('hidden', rotationRequested)
-
-    const automatic = rotationRequested && canRotate && !document.hidden && visible && !hovering
+    const automatic = canRotate()
     const live = automatic ? 'off' : 'polite'
     if (info.getAttribute('aria-live') !== live) info.setAttribute('aria-live', live)
-    if (automatic) timer = window.setTimeout(() => select(current + 1), ROTATION_MS)
+    if (automatic) timer = window.setTimeout(() => {
+      if (canRotate()) select(current + 1)
+      else schedule()
+    }, ROTATION_MS)
   }
 
   function select(index: number): void {
@@ -120,25 +115,8 @@ export function initHero(hero: HTMLElement): void {
     schedule()
   }
 
-  function selectManually(index: number): void {
-    rotationRequested = false
-    schedule()
-    select(index)
-  }
-
-  previous.onclick = () => selectManually(current - 1)
-  next.onclick = () => selectManually(current + 1)
-
-  // A pointer press can move focus (pausing the carousel) before click. Honor
-  // the action the button showed when the user pressed it.
-  rotate.addEventListener('pointerdown', () => { pointerRequest = !rotationRequested })
-  rotate.addEventListener('pointercancel', () => { pointerRequest = undefined })
-  rotate.onclick = event => {
-    rotationRequested = event.detail > 0 ? (pointerRequest ?? !rotationRequested) : !rotationRequested
-    pointerRequest = undefined
-    if (rotationRequested) hovering = false
-    schedule()
-  }
+  previous.onclick = () => select(current - 1)
+  next.onclick = () => select(current + 1)
 
   const observer = new IntersectionObserver(entries => {
     visible = entries[entries.length - 1]!.isIntersecting
@@ -146,12 +124,7 @@ export function initHero(hero: HTMLElement): void {
   })
   observer.observe(hero)
   document.addEventListener('visibilitychange', schedule)
-  motion.addEventListener('change', () => {
-    const handOffFocus = motion.matches && document.activeElement === rotate
-    if (motion.matches) rotationRequested = false
-    schedule()
-    if (handOffFocus) previous.focus({ preventScroll: true })
-  })
+  motion.addEventListener('change', schedule)
   hero.addEventListener('pointerenter', event => {
     if (event.pointerType !== 'mouse') return
     hovering = true
@@ -162,9 +135,10 @@ export function initHero(hero: HTMLElement): void {
     hovering = false
     schedule()
   })
-  hero.addEventListener('focusin', () => {
-    rotationRequested = false
-    schedule()
+  hero.addEventListener('focusin', schedule)
+  hero.addEventListener('focusout', () => {
+    // Wait until activeElement reflects the new focus destination.
+    queueMicrotask(schedule)
   })
 
   async function start(): Promise<void> {

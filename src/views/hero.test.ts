@@ -28,7 +28,6 @@ beforeEach(() => {
   })
   document.body.innerHTML = `<div id="hero" aria-busy="true">
     <div class="hero-art"></div>
-    <button id="heroRotate" hidden><svg data-rotation-pause></svg><svg data-rotation-play hidden></svg></button>
     <div id="heroInfo" aria-live="polite"></div>
     <div class="actions" hidden><a id="heroDetails"></a><button class="save" id="heroSave"></button></div>
     <div class="hero-nav" hidden><button id="heroPrev"></button><button id="heroNext"></button></div>
@@ -123,48 +122,72 @@ describe('featured movies and series', () => {
     expect(el('heroInfo').textContent).toContain('Dune')
   })
 
-  it('keeps the title still after any hero control gains focus until explicitly restarted', async () => {
+  it('pauses while any hero control has focus and restarts with a full interval on exit', async () => {
     fakeImages()
     await ready()
     vi.useFakeTimers()
     visibility(true)
-    expect(el('heroRotate').getAttribute('aria-label')).toBe('Pause featured rotation')
     expect(el('heroInfo').getAttribute('aria-live')).toBe('off')
+    vi.advanceTimersByTime(7000)
+    for (const id of ['heroNext', 'heroPrev', 'heroDetails', 'heroSave']) {
+      el(id).focus()
+      expect(document.activeElement).toBe(el(id))
+      expect(el('heroInfo').getAttribute('aria-live')).toBe('polite')
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    }
     el('heroNext').focus()
+    el('heroNext').click()
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
     expect(document.activeElement).toBe(el('heroNext'))
     el('heroNext').blur()
-    vi.advanceTimersByTime(16000)
-    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
-    expect(el('heroInfo').getAttribute('aria-live')).toBe('polite')
-    expect(el('heroRotate').getAttribute('aria-label')).toBe('Start featured rotation')
-    el('heroRotate').focus()
-    el('heroRotate').click()
-    vi.advanceTimersByTime(8000)
-    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+    await Promise.resolve()
     expect(el('heroInfo').getAttribute('aria-live')).toBe('off')
-    el('heroSave').focus()
-    vi.advanceTimersByTime(8000)
+    vi.advanceTimersByTime(7999)
     expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
-    expect(el('heroInfo').getAttribute('aria-live')).toBe('polite')
+    vi.advanceTimersByTime(1)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/693134')
   })
 
-  it('pauses on hover anywhere in the hero and honors a pointer click that also moves focus', async () => {
+  it('keeps rotation paused until both mouse hover and keyboard focus have ended', async () => {
     fakeImages()
     await ready()
     vi.useFakeTimers()
     visibility(true)
     el('hero').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    el('heroPrev').focus()
+    el('heroPrev').blur()
+    await Promise.resolve()
     vi.advanceTimersByTime(9000)
     expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
-    expect(el('heroRotate').getAttribute('aria-label')).toBe('Pause featured rotation')
-    const rotate = el('heroRotate')
-    rotate.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' }))
-    rotate.focus()
-    rotate.dispatchEvent(new MouseEvent('click', { detail: 1 }))
     el('hero').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+    vi.advanceTimersByTime(7999)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    vi.advanceTimersByTime(1)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+  })
+
+  it('pauses when the tab is hidden and restarts after both tab and hero become visible', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    fakeImages()
+    await ready()
+    vi.useFakeTimers()
+    visibility(true)
+    vi.advanceTimersByTime(7000)
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
     vi.advanceTimersByTime(9000)
     expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
-    expect(rotate.getAttribute('aria-label')).toBe('Start featured rotation')
+    visibility(false)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersByTime(9000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    visibility(true)
+    vi.advanceTimersByTime(7999)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    vi.advanceTimersByTime(1)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
   })
 
   it('respects reduced motion and still supports manual navigation', async () => {
@@ -175,7 +198,6 @@ describe('featured movies and series', () => {
     visibility(true)
     vi.advanceTimersByTime(8000)
     expect(el('heroInfo').textContent).toContain(film.title)
-    expect(el('heroRotate').hidden).toBe(true)
     el('heroNext').click()
     expect(el('heroInfo').textContent).toContain(series.name)
   })

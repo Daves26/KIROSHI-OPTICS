@@ -38,7 +38,6 @@ beforeEach(() => {
   document.body.innerHTML = `<div id="hero" aria-busy="true">
     <div class="hero-art"></div><div id="heroInfo"></div>
     <div class="actions" hidden><a id="heroDetails"></a><button class="save" id="heroSave"></button></div>
-    <button id="heroRotate" hidden><span data-rotation-pause></span><span data-rotation-play hidden></span></button>
     <div class="hero-nav" hidden><button id="heroPrev"></button><button id="heroNext"></button></div>
   </div><div id="favorites"></div>`
   initViewContext({ favsGrid: el('favorites') } as never, { onOpenDetail: vi.fn() } as never)
