@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { initViewContext } from './context.js'
-import { doSearch, resetSearchSession } from './search.js'
+import { doSearch, resetSearchSession, searchFor, setupSearch } from './search.js'
 
 const mocks = vi.hoisted(() => ({ tmdb: vi.fn(), anime: vi.fn() }))
 vi.mock('../api.js', () => ({ tmdb: mocks.tmdb }))
@@ -21,15 +21,25 @@ describe('search concurrency and pagination', () => {
   beforeEach(() => {
     mocks.tmdb.mockReset()
     mocks.anime.mockReset()
-    document.body.innerHTML = '<input id="input"><div id="grid"></div><div id="results"></div><div id="rows"></div><div id="hero"></div><div id="more"></div><button id="moreBtn"></button><div id="title"></div><div id="count"></div>'
+    document.body.innerHTML = `
+      <input id="input"><button id="clear">Clear search</button>
+      <section class="view active" id="homeView">
+        <div id="rows"></div><div id="hero"></div>
+        <div id="results"><div id="title"></div><div id="count"></div><div id="grid"></div>
+          <div id="more"><button id="moreBtn">Load more</button></div>
+        </div>
+      </section>
+    `
     window.scrollTo = vi.fn()
     const el = (id: string) => document.getElementById(id)!
     initViewContext({
       searchInput: el('input') as HTMLInputElement, resultsGrid: el('grid'), searchResults: el('results'),
+      clearBtn: el('clear'),
       homeRows: el('rows'), hero: el('hero'), loadMore: el('more'),
       loadMoreBtn: el('moreBtn') as HTMLButtonElement, resultsTitle: el('title'), resultsCount: el('count'),
     } as never, { onShowView: vi.fn() } as never)
     resetSearchSession()
+    setupSearch()
   })
 
   it('ignores a slow response from an earlier query', async () => {
@@ -58,5 +68,57 @@ describe('search concurrency and pagination', () => {
     expect(mocks.tmdb).toHaveBeenCalledTimes(1)
     expect(mocks.anime).toHaveBeenCalledTimes(2)
     expect(mocks.anime.mock.calls[1]?.[1]).toBe(2)
+  })
+
+  it('distinguishes a failed source from an empty search and retries that source', async () => {
+    mocks.tmdb.mockResolvedValue({ ...result(0, 1, 1), results: [] })
+    mocks.anime.mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue({ results: [], hasNextPage: false, total: 0 })
+    const input = document.getElementById('input') as HTMLInputElement
+    const more = document.getElementById('moreBtn') as HTMLButtonElement
+    input.value = 'test'
+    await doSearch('test')
+    expect(document.getElementById('count')?.textContent).toBe('Search incomplete')
+    expect(document.getElementById('grid')?.textContent).not.toContain('No results found')
+    expect(more.textContent).toBe('Try again')
+    more.click()
+    await vi.waitFor(() => expect(document.getElementById('grid')?.textContent).toContain('No results found'))
+    expect(mocks.tmdb).toHaveBeenCalledTimes(1)
+    expect(mocks.anime.mock.calls[1]?.[1]).toBe(1)
+    expect(document.getElementById('more')?.classList.contains('hidden')).toBe(true)
+  })
+
+  it('restores the load-more label after a retry and keeps existing cards on a later failure', async () => {
+    mocks.tmdb.mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce(result(1, 1, 2))
+      .mockRejectedValueOnce(new Error('Unavailable'))
+    mocks.anime.mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue({ results: [], hasNextPage: false, total: 0 })
+    const input = document.getElementById('input') as HTMLInputElement
+    const more = document.getElementById('moreBtn') as HTMLButtonElement
+    input.value = 'test'
+    await doSearch('test')
+    expect(more.textContent).toBe('Try again')
+    more.click()
+    await vi.waitFor(() => expect(more.textContent).toBe('Load more'))
+    const card = document.getElementById('grid')!.firstElementChild
+    expect(card?.textContent).toContain('Movie 1')
+    more.click()
+    await vi.waitFor(() => expect(more.textContent).toBe('Try again'))
+    expect(document.getElementById('count')?.textContent).toContain('Could not load more results')
+    expect(document.getElementById('grid')?.firstElementChild).toBe(card)
+  })
+
+  it('returns focus to the search field when clearing a search started on Home', async () => {
+    mocks.tmdb.mockResolvedValue(result(1, 1, 1))
+    mocks.anime.mockResolvedValue({ results: [], hasNextPage: false, total: 0 })
+    const input = document.getElementById('input') as HTMLInputElement
+    const clear = document.getElementById('clear') as HTMLButtonElement
+    searchFor('test')
+    await vi.waitFor(() => expect(document.getElementById('count')?.textContent).toBe('1 result'))
+    clear.focus()
+    clear.click()
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
+    expect(document.getElementById('results')?.classList.contains('hidden')).toBe(true)
   })
 })

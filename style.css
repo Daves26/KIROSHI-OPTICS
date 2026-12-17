@@ -511,3 +511,128 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .glass, .search-pill, .episode-item, .fav-btn, .remove-btn { border: 1px solid ButtonText }
   .hero-art, .detail-art { display: none }
 }
+
+/* Home: keep feature controls in reach and leave room for the first shelf. */
+#homeView .hero {
+  min-height: clamp(264px, min(30vw, 42svh), 440px);
+}
+[data-theme=light] #homeView .hero { --bg: inherit }
+#homeView .hero-art::after {
+  background:
+    linear-gradient(to top, var(--bg), transparent 36px),
+    linear-gradient(to top, #110a1e 0%, #110a1eaa 28%, transparent 67%),
+    linear-gradient(90deg, #0e0a16 0%, #120b1df7 24%, #150c25d4 48%, transparent 87%);
+}
+
+.home-rows .home-row {
+  --info-height: max(66px, calc(2.6rem + 26px));
+}
+.home-rows .result-title {
+  display: -webkit-box;
+  min-height: 2.64em;
+  font-size: .875rem;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+}
+.home-rows .row-more {
+  min-height: 44px;
+  flex: none;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--haze);
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  #homeView .hero {
+    /* The 64px top inset gives the hero's pause control its own space. */
+    min-height: clamp(240px, 59vw, 300px);
+    padding: 64px var(--edge) 24px;
+    align-content: end;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  #homeView .hero-copy { display: contents }
+  #homeView .hero-copy > :is(.eyebrow, #heroInfo) { grid-column: 1 / -1 }
+  #homeView .hero-copy > .eyebrow { grid-row: 1 }
+  #homeView #heroInfo { grid-row: 2 }
+  #homeView .hero-title { font-size: clamp(1.6875rem, 8vw, 2.5rem) }
+  #homeView .hero-title.long { font-size: clamp(1.4375rem, 6.2vw, 2.125rem) }
+  #homeView .hero-facts { font-size: .8125rem }
+  #homeView .hero-art::after {
+    background:
+      linear-gradient(to top, var(--bg), transparent 18px),
+      linear-gradient(0deg, #110a1e 5%, #110a1ee8 33%, #110a1ea1 61%, transparent 93%),
+      linear-gradient(90deg, #10091c77, transparent 86%);
+  }
+  #homeView .hero .actions {
+    grid-area: 3 / 1 / 4 / 2;
+    width: auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #homeView #heroDetails {
+    max-width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding-block: 7px;
+    font-size: .875rem;
+    white-space: normal;
+    text-align: center;
+  }
+  #homeView .hero-nav {
+    grid-area: 3 / 2 / 4 / 3;
+    position: relative;
+    inset: auto;
+    align-self: end;
+    justify-self: end;
+  }
+
+  /* The next poster peeks in so swipe is discoverable without more chrome. */
+  .home-rows .row-content {
+    grid-auto-columns: max(6.25rem, calc((100% - 2 * var(--gap)) / 2.67));
+  }
+  .home-rows .row-header { flex-wrap: wrap; row-gap: 3px }
+  .home-rows .row-header h2 { font-size: 1.25rem }
+  .home-rows .row-more { font-size: .75rem }
+  .home-rows :is(.fav-btn, .remove-btn) {
+    width: 44px;
+    height: 44px;
+    top: 2px;
+    right: 2px;
+    isolation: isolate;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .home-rows :is(.fav-btn, .remove-btn)::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    z-index: -1;
+    border: 1px solid #ffffff4a;
+    border-radius: 50%;
+    background: #100c1ce6;
+  }
+  .home-rows .fav-btn[aria-pressed=true]::before { background: #562093f5 }
+}
+@media (490px <= width <= 680px) {
+  .home-rows .row-content {
+    grid-auto-columns: max(6.25rem, calc((100% - 3 * var(--gap)) / 3.27));
+  }
+}
+@media (max-width: 680px) and (max-height: 420px) {
+  #homeView .hero { min-height: 214px; padding-block: 60px 18px }
+}
+@media (forced-colors: active) {
+  .home-rows :is(.fav-btn, .remove-btn) { border: 1px solid ButtonText }
+}
+
+/* First keyboard control in the feature, separate from the manual pager. */
+.hero-rotation { position: absolute; top: 12px; right: var(--edge); width: 44px; height: 44px; padding: 0 }
+.hero-rotation svg { width: 22px; height: 22px }

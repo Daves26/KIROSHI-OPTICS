@@ -15,6 +15,7 @@ export function setCache(key: string, data: unknown): void {
 }
 
 export function clearCache(): void {
+  inFlight.clear()
   clearCachePrefix(CACHE_KEY)
 }
 
@@ -31,75 +32,91 @@ export function validateToken(): boolean {
   return true
 }
 
-// ── TMDB API call with retry ──────────
-const MAX_RETRIES: number = 2
-const RETRY_DELAY_MS: number = 1000
+// ── TMDB requests ─────────────────────
+const MAX_RETRIES = 2
+const RETRY_DELAY_MS = 1000
+const MAX_RETRY_WAIT_MS = 10000
+const REQUEST_TIMEOUT_MS = 15000
 
-async function tmdbWithRetry<T = any>(
-  path: string,
-  params: Record<string, string | number | boolean> = {},
-  retries: number = 0
-): Promise<T> {
-  const url = new URL(TMDB_BASE + path)
-  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, String(v)))
-  const cacheKey = url.toString()
+// Home, category pages and reopened details can request the same resource at once.
+const inFlight = new Map<string, Promise<unknown>>()
 
-  // Check cache first
-  const cached = getCached<T>(cacheKey)
-  if (cached) return cached
-
-  // Fetch from API
-  const res = await fetch(url, {
-    headers: {
-      accept: 'application/json',
-      Authorization: `Bearer ${TMDB_TOKEN}`
-    }
-  })
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      throw new Error('TMDB_401: Invalid or expired token')
-    }
-    if (res.status === 429) {
-      // Parse Retry-After header
-      const retryAfter = res.headers.get('Retry-After')
-      let waitMs = RETRY_DELAY_MS * (retries + 1)
-
-      if (retryAfter) {
-        const seconds = parseInt(retryAfter, 10)
-        if (!isNaN(seconds)) {
-          waitMs = seconds * 1000
-        }
-      }
-
-      // Emit rate-limit event for UI
-      window.dispatchEvent(new CustomEvent('ratelimit', {
-        detail: { waitMs, retries, source: 'tmdb' }
-      }))
-
-      if (retries < MAX_RETRIES) {
-        await new Promise(r => setTimeout(r, waitMs))
-        return tmdbWithRetry<T>(path, params, retries + 1)
-      }
-      throw new Error('TMDB_429: Rate limit exceeded. Try again later.')
-    }
-    if (retries < MAX_RETRIES) {
-      await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (retries + 1)))
-      return tmdbWithRetry<T>(path, params, retries + 1)
-    }
-    throw new Error(`TMDB ${res.status}: Failed after ${MAX_RETRIES + 1} attempts`)
+async function fetchAttempt<T>(url: URL): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { accept: 'application/json', Authorization: `Bearer ${TMDB_TOKEN}` },
+    })
+    return response.ok
+      ? { ok: true, data: await response.json() as T }
+      : { ok: false, response }
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('TMDB_TIMEOUT: Request timed out')
+    throw error
+  } finally {
+    clearTimeout(timer)
   }
-
-  const data: T = await res.json()
-
-  // Store in cache
-  setCache(cacheKey, data)
-  return data
 }
 
-export async function tmdb<T = any>(
+function retryWaitMs(retryAfter: string | null, fallback: number): number {
+  if (!retryAfter) return fallback
+  const value = retryAfter.trim()
+  if (/^\d+$/.test(value)) return Number(value) * 1000
+  const date = Date.parse(value)
+  return /[a-z]/i.test(value) && Number.isFinite(date) ? Math.max(0, date - Date.now()) : fallback
+}
+
+async function tmdbWithRetry<T>(url: URL): Promise<T> {
+  for (let retries = 0; ; retries++) {
+    const result = await fetchAttempt<T>(url)
+    if (result.ok) return result.data
+
+    const { response } = result
+    if (response.status === 401) throw new Error('TMDB_401: Invalid or expired token')
+
+    let waitMs = RETRY_DELAY_MS * (retries + 1)
+    if (response.status === 429) {
+      waitMs = retryWaitMs(response.headers.get('Retry-After'), waitMs)
+      // Do not retry earlier than requested, or keep the view waiting indefinitely.
+      if (retries === MAX_RETRIES || waitMs > MAX_RETRY_WAIT_MS) {
+        throw new Error('TMDB_429: Rate limit exceeded. Try again later.')
+      }
+      window.dispatchEvent(new CustomEvent('ratelimit', {
+        detail: { waitMs, retries, source: 'tmdb' },
+      }))
+    } else if (retries === MAX_RETRIES) {
+      throw new Error(`TMDB ${response.status}: Failed after ${MAX_RETRIES + 1} attempts`)
+    }
+
+    await new Promise(resolve => setTimeout(resolve, waitMs))
+  }
+}
+
+export async function tmdb<T = unknown>(
   path: string,
-  params: Record<string, string | number | boolean> = {}
+  params: Record<string, string | number | boolean> = {},
 ): Promise<T> {
-  return tmdbWithRetry<T>(path, params)
+  const url = new URL(TMDB_BASE + path)
+  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)))
+  const previousKey = url.toString()
+  url.searchParams.sort()
+  const key = url.toString()
+
+  const cached = getCached<T>(key) ?? (previousKey !== key ? getCached<T>(previousKey) : null)
+  if (cached != null) return cached
+
+  const pending = inFlight.get(key)
+  if (pending) return pending as Promise<T>
+
+  const request = tmdbWithRetry<T>(url).then(data => {
+    // A request started before clearing the cache must not recreate cleared data.
+    if (inFlight.get(key) === request) setCache(key, data)
+    return data
+  }).finally(() => {
+    if (inFlight.get(key) === request) inFlight.delete(key)
+  })
+  inFlight.set(key, request)
+  return request
 }

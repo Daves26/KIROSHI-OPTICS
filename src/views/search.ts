@@ -123,7 +123,7 @@ export function setupSearch(): void {
   })
 
   dom.clearBtn?.addEventListener('click', () => {
-    cancelSearch()
+    cancelSearch(true)
   })
 
   dom.loadMoreBtn?.addEventListener('click', () => {
@@ -131,11 +131,16 @@ export function setupSearch(): void {
   })
 }
 
-export function cancelSearch(): void {
+export function cancelSearch(refocusInput = false): void {
   const previous = previousViewBeforeSearch
   const top = previousScrollPosBeforeSearch
   const showingResults = dom.homeRows?.closest('.view')?.classList.contains('active')
   resetSearchSession()
+  // Like deleting the query with the keyboard, clearing from Home lets you type again.
+  // Leave other views' existing return and focus restoration alone.
+  if (refocusInput && (!showingResults || !previous || previous === 'home')) {
+    dom.searchInput?.focus({ preventScroll: true })
+  }
   if (!showingResults || !previous) return
   if (previous === 'category' && state.currentCategoryId) {
     openCategory(state.currentCategoryId)
@@ -215,7 +220,7 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
 
     const failed = tmdbResult.status === 'rejected' || animeResult.status === 'rejected'
     const succeeded = tmdbResult.status === 'fulfilled' && !!tmdbResult.value || animeResult.status === 'fulfilled' && !!animeResult.value
-    if (failed && !succeeded && searchItems.length === 0) {
+    if (failed && !succeeded) {
       showSearchError()
       return
     }
@@ -226,7 +231,10 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     )
     state.searchPage = page
     const count = searchItems.length
-    dom.resultsCount!.textContent = `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${failed ? ' · Some sources are unavailable' : ''}`
+    const incomplete = failed && count === 0
+    dom.resultsCount!.textContent = incomplete
+      ? 'Search incomplete'
+      : `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${failed ? ' · Some sources are unavailable' : ''}`
     searchScroller?.destroy()
     searchScroller = null
     if (searchItems.length > 60) {
@@ -234,7 +242,12 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     } else {
       dom.resultsGrid!.replaceChildren(...searchItems.map(item => buildResultCard(item)))
     }
-    if (!searchItems.length) dom.resultsGrid!.innerHTML = '<p class="empty">No results found. Try a different title.</p>'
+    if (!count) {
+      showSearchMessage(incomplete
+        ? 'No results from available sources. Try again to check the rest.'
+        : 'No results found. Try a different title.')
+    }
+    dom.loadMoreBtn!.textContent = incomplete ? 'Try again' : 'Load more'
     dom.loadMore?.classList.toggle(CLASSES.HIDDEN, !tmdbHasMore && !animeHasMore)
 
   } catch {
@@ -249,8 +262,19 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
 }
 
 function showSearchError(): void {
-  dom.resultsCount!.textContent = ''
+  if (searchItems.length) {
+    dom.resultsCount!.textContent = 'Could not load more results. Try again.'
+  } else {
+    dom.resultsCount!.textContent = 'Search unavailable'
+    showSearchMessage('Could not load results. Please try again.')
+  }
   dom.loadMoreBtn!.textContent = 'Try again'
-  dom.resultsGrid!.innerHTML = '<p class="empty">Could not load results. Please try again.</p>'
   dom.loadMore?.classList.remove(CLASSES.HIDDEN)
+}
+
+function showSearchMessage(text: string): void {
+  const message = document.createElement('p')
+  message.className = 'empty'
+  message.textContent = text
+  dom.resultsGrid!.replaceChildren(message)
 }

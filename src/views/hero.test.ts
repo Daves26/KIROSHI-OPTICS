@@ -27,7 +27,9 @@ beforeEach(() => {
     observe() {}
   })
   document.body.innerHTML = `<div id="hero" aria-busy="true">
-    <div class="hero-art"></div><div id="heroInfo"></div>
+    <div class="hero-art"></div>
+    <button id="heroRotate" hidden><svg data-rotation-pause></svg><svg data-rotation-play hidden></svg></button>
+    <div id="heroInfo" aria-live="polite"></div>
     <div class="actions" hidden><a id="heroDetails"></a><button class="save" id="heroSave"></button></div>
     <div class="hero-nav" hidden><button id="heroPrev"></button><button id="heroNext"></button></div>
   </div><div id="favorites"></div>`
@@ -59,7 +61,7 @@ async function ready(): Promise<void> {
 describe('featured movies and series', () => {
   it('does not reveal actions until the backdrop can be shown', async () => {
     let reveal!: () => void
-    fakeImages(vi.fn().mockReturnValueOnce(new Promise<void>(resolve => { reveal = resolve })))
+    fakeImages(vi.fn().mockReturnValue(new Promise<void>(resolve => { reveal = resolve })))
     initHero(el('hero'))
     await vi.waitFor(() => expect(reveal).toBeDefined())
     expect(document.querySelector<HTMLElement>('.actions')?.hidden).toBe(true)
@@ -72,13 +74,13 @@ describe('featured movies and series', () => {
   it('skips failed images and wraps with a single selected slide', async () => {
     fakeImages(vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(undefined))
     await ready()
-    expect(el('heroInfo').textContent).toContain('Dune')
+    expect(el('heroInfo').textContent).toContain(series.name)
     el('heroPrev').click()
-    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/693134')
     el('heroDetails').click()
-    expect(open).toHaveBeenCalledWith(1396, 'tv')
+    expect(open).toHaveBeenCalledWith(693134, 'movie')
     el('heroNext').click()
-    expect(el('heroInfo').textContent).toContain('Dune')
+    expect(el('heroInfo').textContent).toContain(series.name)
     expect(document.querySelectorAll('img.selected')).toHaveLength(1)
   })
 
@@ -121,6 +123,50 @@ describe('featured movies and series', () => {
     expect(el('heroInfo').textContent).toContain('Dune')
   })
 
+  it('keeps the title still after any hero control gains focus until explicitly restarted', async () => {
+    fakeImages()
+    await ready()
+    vi.useFakeTimers()
+    visibility(true)
+    expect(el('heroRotate').getAttribute('aria-label')).toBe('Pause featured rotation')
+    expect(el('heroInfo').getAttribute('aria-live')).toBe('off')
+    el('heroNext').focus()
+    expect(document.activeElement).toBe(el('heroNext'))
+    el('heroNext').blur()
+    vi.advanceTimersByTime(16000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    expect(el('heroInfo').getAttribute('aria-live')).toBe('polite')
+    expect(el('heroRotate').getAttribute('aria-label')).toBe('Start featured rotation')
+    el('heroRotate').focus()
+    el('heroRotate').click()
+    vi.advanceTimersByTime(8000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+    expect(el('heroInfo').getAttribute('aria-live')).toBe('off')
+    el('heroSave').focus()
+    vi.advanceTimersByTime(8000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+    expect(el('heroInfo').getAttribute('aria-live')).toBe('polite')
+  })
+
+  it('pauses on hover anywhere in the hero and honors a pointer click that also moves focus', async () => {
+    fakeImages()
+    await ready()
+    vi.useFakeTimers()
+    visibility(true)
+    el('hero').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    vi.advanceTimersByTime(9000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    expect(el('heroRotate').getAttribute('aria-label')).toBe('Pause featured rotation')
+    const rotate = el('heroRotate')
+    rotate.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' }))
+    rotate.focus()
+    rotate.dispatchEvent(new MouseEvent('click', { detail: 1 }))
+    el('hero').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+    vi.advanceTimersByTime(9000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    expect(rotate.getAttribute('aria-label')).toBe('Start featured rotation')
+  })
+
   it('respects reduced motion and still supports manual navigation', async () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn() } as unknown as MediaQueryList)
     fakeImages()
@@ -129,6 +175,7 @@ describe('featured movies and series', () => {
     visibility(true)
     vi.advanceTimersByTime(8000)
     expect(el('heroInfo').textContent).toContain(film.title)
+    expect(el('heroRotate').hidden).toBe(true)
     el('heroNext').click()
     expect(el('heroInfo').textContent).toContain(series.name)
   })

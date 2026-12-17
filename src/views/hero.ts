@@ -7,6 +7,8 @@ import { escHtml } from './utils.js'
 
 const ROTATION_MS = 8000
 const MAX_SLIDES = 8
+const MAX_BACKDROP_ATTEMPTS = MAX_SLIDES + 4
+const BACKDROP_TIMEOUT_MS = 8000
 const LAST_FEATURE = 'kiroshi_last_feature'
 const genres: Record<number, string> = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime',
@@ -36,14 +38,25 @@ async function candidates(category: 'top-movies' | 'top-series'): Promise<Featur
   return pool
 }
 
-async function loadBackdrop(data: Feature, first: boolean): Promise<HTMLImageElement> {
+async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): Promise<HTMLImageElement | null> {
   const image = new Image(1280, 720)
   image.alt = ''
   image.fetchPriority = first ? 'high' : 'low'
   const size = window.innerWidth * window.devicePixelRatio <= 780 ? 'w780' : 'w1280'
   image.src = `${IMG_BASE}/${size}${data.backdrop_path}`
-  await image.decode()
-  return image
+  let timer: number | undefined
+  try {
+    const loaded = await Promise.race([
+      image.decode().then(() => image),
+      new Promise<null>(resolve => { timer = window.setTimeout(() => resolve(null), Math.ceil(timeoutMs)) }),
+    ])
+    if (!loaded) image.removeAttribute('src')
+    return loaded
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 export function initHero(hero: HTMLElement): void {
@@ -53,18 +66,33 @@ export function initHero(hero: HTMLElement): void {
   const link = hero.querySelector<HTMLAnchorElement>('#heroDetails')!
   const save = hero.querySelector<HTMLButtonElement>('#heroSave')!
   const nav = hero.querySelector<HTMLElement>('.hero-nav')!
+  const rotate = hero.querySelector<HTMLButtonElement>('#heroRotate')!
+  const playIcon = rotate.querySelector('[data-rotation-play]')!
+  const pauseIcon = rotate.querySelector('[data-rotation-pause]')!
+  const previous = hero.querySelector<HTMLButtonElement>('#heroPrev')!
+  const next = hero.querySelector<HTMLButtonElement>('#heroNext')!
   const slides: { data: Feature; image: HTMLImageElement }[] = []
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let current = 0
   let visible = false
-  let hoveringActions = false
+  let hovering = false
+  let rotationRequested = !motion.matches
+  let pointerRequest: boolean | undefined
   let timer: number | undefined
 
   function schedule(): void {
     window.clearTimeout(timer)
-    const automatic = !motion.matches && !document.hidden && visible && slides.length > 1 &&
-      !hoveringActions && !actions.matches(':focus-within')
-    info.setAttribute('aria-live', automatic ? 'off' : 'polite')
+    const canRotate = !motion.matches && slides.length > 1
+    rotate.hidden = !canRotate
+    const label = rotationRequested ? 'Pause featured rotation' : 'Start featured rotation'
+    rotate.setAttribute('aria-label', label)
+    rotate.title = label
+    pauseIcon.toggleAttribute('hidden', !rotationRequested)
+    playIcon.toggleAttribute('hidden', rotationRequested)
+
+    const automatic = rotationRequested && canRotate && !document.hidden && visible && !hovering
+    const live = automatic ? 'off' : 'polite'
+    if (info.getAttribute('aria-live') !== live) info.setAttribute('aria-live', live)
     if (automatic) timer = window.setTimeout(() => select(current + 1), ROTATION_MS)
   }
 
@@ -92,8 +120,25 @@ export function initHero(hero: HTMLElement): void {
     schedule()
   }
 
-  hero.querySelector<HTMLButtonElement>('#heroPrev')!.onclick = () => select(current - 1)
-  hero.querySelector<HTMLButtonElement>('#heroNext')!.onclick = () => select(current + 1)
+  function selectManually(index: number): void {
+    rotationRequested = false
+    schedule()
+    select(index)
+  }
+
+  previous.onclick = () => selectManually(current - 1)
+  next.onclick = () => selectManually(current + 1)
+
+  // A pointer press can move focus (pausing the carousel) before click. Honor
+  // the action the button showed when the user pressed it.
+  rotate.addEventListener('pointerdown', () => { pointerRequest = !rotationRequested })
+  rotate.addEventListener('pointercancel', () => { pointerRequest = undefined })
+  rotate.onclick = event => {
+    rotationRequested = event.detail > 0 ? (pointerRequest ?? !rotationRequested) : !rotationRequested
+    pointerRequest = undefined
+    if (rotationRequested) hovering = false
+    schedule()
+  }
 
   const observer = new IntersectionObserver(entries => {
     visible = entries[entries.length - 1]!.isIntersecting
@@ -101,17 +146,26 @@ export function initHero(hero: HTMLElement): void {
   })
   observer.observe(hero)
   document.addEventListener('visibilitychange', schedule)
-  motion.addEventListener('change', schedule)
-  actions.addEventListener('pointerenter', event => {
-    hoveringActions = event.pointerType === 'mouse'
+  motion.addEventListener('change', () => {
+    const handOffFocus = motion.matches && document.activeElement === rotate
+    if (motion.matches) rotationRequested = false
+    schedule()
+    if (handOffFocus) previous.focus({ preventScroll: true })
+  })
+  hero.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'mouse') return
+    hovering = true
     schedule()
   })
-  actions.addEventListener('pointerleave', () => {
-    hoveringActions = false
+  hero.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'mouse') return
+    hovering = false
     schedule()
   })
-  actions.addEventListener('focusin', schedule)
-  actions.addEventListener('focusout', () => queueMicrotask(schedule))
+  hero.addEventListener('focusin', () => {
+    rotationRequested = false
+    schedule()
+  })
 
   async function start(): Promise<void> {
     const [movies, series] = await Promise.all([
@@ -126,20 +180,47 @@ export function initHero(hero: HTMLElement): void {
       if (first && pool.length > 1 && previous === `${first.media_type}:${first.id}`) pool.push(pool.shift()!)
     }
 
-    // Fill a failed image's slot with another title of the same type when possible.
-    while (slides.length < MAX_SLIDES && (movies.length || series.length)) {
-      const data = (preferSeries ? series.shift() ?? movies.shift() : movies.shift() ?? series.shift())!
-      const image = await loadBackdrop(data, !slides.length).catch(() => null)
-      if (!image) continue
-      preferSeries = data.media_type === 'movie'
-      slides.push({ data, image })
-      art.append(image)
-      if (slides.length === 1) select(0)
-      else if (slides.length === 2) {
-        nav.hidden = false
-        schedule()
+    let slots = MAX_SLIDES
+    let next = 0
+    const readyOrder: number[] = []
+    const startupDeadline = performance.now() + BACKDROP_TIMEOUT_MS
+
+    // Two lanes keep a slow picture from blocking the rest of the carousel.
+    // Reserve a slot before starting work so we don't overfetch the last slide.
+    async function fill(): Promise<void> {
+      while (slots && next < MAX_BACKDROP_ATTEMPTS && (movies.length || series.length)) {
+        const timeout = slides.length ? BACKDROP_TIMEOUT_MS : startupDeadline - performance.now()
+        if (timeout <= 0) return
+        const data = (preferSeries ? series.shift() ?? movies.shift() : movies.shift() ?? series.shift())!
+        preferSeries = data.media_type === 'movie'
+        const order = next++
+        slots--
+        const image = await loadBackdrop(data, order === 0, timeout)
+        if (!image) {
+          slots++
+          continue
+        }
+
+        // Display the first decoded slide immediately. Place later arrivals
+        // in candidate order without replacing the user's current selection.
+        const selected = slides[current]
+        const following = readyOrder.findIndex(index => index > order)
+        const position = following < 0 ? slides.length : following
+        readyOrder.splice(position, 0, order)
+        slides.splice(position, 0, { data, image })
+        art.insertBefore(image, slides[position + 1]?.image ?? null)
+        if (!selected) select(0)
+        else {
+          current = slides.indexOf(selected)
+          if (slides.length === 2) {
+            nav.hidden = false
+            schedule()
+          }
+        }
       }
     }
+
+    await Promise.all([fill(), fill()])
     if (!slides.length) {
       hero.classList.add('unavailable')
       hero.setAttribute('aria-busy', 'false')

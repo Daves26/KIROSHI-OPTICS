@@ -140,11 +140,11 @@ const DEFAULT_JSONLD: string = JSON.stringify({
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "KIROSHI OPTICS",
-  "url": "https://kiroshi-optics.vercel.app",
+  "url": "https://kiroshi.vercel.app",
   "description": "A sleek movie and series streaming catalog powered by TMDB.",
   "potentialAction": {
     "@type": "SearchAction",
-    "target": "https://kiroshi-optics.vercel.app/#/search/{query}",
+    "target": "https://kiroshi.vercel.app/#/search/{query}",
     "query-input": "required name=query"
   }
 })
