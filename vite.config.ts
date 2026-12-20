@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'KIROSHI OPTICS',
         short_name: 'KIROSHI',
         description: 'See the Unseen - Movie & Series Catalog',
-        theme_color: '#0d0a14',
-        background_color: '#0d0a14',
+        theme_color: '#06050d',
+        background_color: '#06050d',
         start_url: '/',
         display: 'standalone',
         icons: [

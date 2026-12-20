@@ -17,7 +17,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
       <path d="M13.5 4.5l-7 7L3 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/>
     </svg>`,
-    accent: '#d6acff',
+    accent: '#aa9bf3',
   },
   info: {
     icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -25,7 +25,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
       <path d="M8 7v3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       <circle cx="8" cy="5" r="0.75" fill="currentColor"/>
     </svg>`,
-    accent: '#cebbff',
+    accent: '#aaa6eb',
   },
   warning: {
     icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">

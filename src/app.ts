@@ -273,7 +273,7 @@ const themeButton = byId('themeToggle')
 function updateTheme(): void {
   const light = document.documentElement.dataset.theme === 'light'
   themeButton.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f7f5fb' : '#0d0a14')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f1f1f9' : '#06050d')
 }
 themeButton.onclick = () => {
   const root = document.documentElement

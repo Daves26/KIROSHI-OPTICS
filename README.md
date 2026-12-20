@@ -28,7 +28,7 @@
 - 📱 **Responsive** — Works on desktop, tablet, and mobile with adaptive layouts
 - 🔧 **Source Switching** — Switch video sources on the fly if one isn't working
 - ⌨️ **Keyboard Shortcuts** — Navigate the app with keyboard shortcuts (`/` search, `Esc` back, `←` `→` episodes)
-- 🌙 **Dark by Default** — Amethyst accents, cinematic backdrops and an optional light theme
+- 🌙 **Dark by Default** — Deep indigo accents, cinematic backdrops and an optional light theme
 - ♿ **Accessible** — ARIA labels, skip-to-content link, focus management
 - 📡 **Offline-Ready** — Service Worker with intelligent caching strategies
 - 🚀 **Performance** — Lazy-loaded rows via IntersectionObserver, image prefetching, virtualized search results, code splitting

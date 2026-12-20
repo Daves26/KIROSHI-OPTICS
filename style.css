@@ -1,18 +1,18 @@
-/* Kiroshi Optics · Amethyst */
+/* Kiroshi Optics · Deep indigo */
 :root {
   color-scheme: dark;
-  --bg: #0d0a14;
-  --text: #faf8ff;
-  --muted: #c2b9d2;
-  --accent: #d2afff;
-  --violet: #582098;
-  --surface: #211a30;
-  --haze: #e5d6ff0d;
-  --line: #e7d9ff21;
-  --nav: #0f0a19bf;
-  --glass: #22173299;
+  --bg: #06050d;
+  --text: #f5f5fc;
+  --muted: #acaac2;
+  --accent: #9d91ec;
+  --violet: #29185f;
+  --surface: #131125;
+  --haze: #bbb9ff0c;
+  --line: #c1bcff21;
+  --nav: #090717d9;
+  --glass: #121029b8;
   --star: #f7ce6e;
-  --shadow: #07030f57;
+  --shadow: #02010975;
   --display: 'Outfit', system-ui, sans-serif;
   --edge: max(clamp(16px, 4.3vw, 72px), (100% - 1480px) / 2);
   --bar: 64px;
@@ -25,17 +25,17 @@
 }
 :root[data-theme=light] {
   color-scheme: light;
-  --bg: #f7f5fb;
-  --text: #1c122d;
-  --muted: #584c68;
-  --accent: #6526a9;
-  --surface: #efeaf8;
-  --haze: #5126840c;
-  --line: #36135d28;
-  --nav: #fcfaffda;
-  --glass: #fefbffad;
+  --bg: #f1f1f9;
+  --text: #100e24;
+  --muted: #403d5e;
+  --accent: #342076;
+  --surface: #e5e4f3;
+  --haze: #241a640e;
+  --line: #19134c30;
+  --nav: #f5f5fcdf;
+  --glass: #f3f3fcbd;
   --star: #a75c00;
-  --shadow: #3c0e7217;
+  --shadow: #120b481c;
 }
 * { box-sizing: border-box }
 body, h1, h2, p { margin: 0 }
@@ -60,7 +60,7 @@ img { display: block; object-fit: cover }
 svg { display: block; width: 20px; height: 20px; flex: none }
 svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 .symbols { position: absolute; width: 0; height: 0 }
-::selection { background: #8444c7; color: white }
+::selection { background: #372480; color: white }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 .main:focus { outline: 0 }
 .skip-link { position: fixed; z-index: 10; top: 12px; left: 12px; padding: 10px 16px; border-radius: 24px; background: var(--surface); transform: translateY(-160%) }
@@ -91,7 +91,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   background: var(--haze); border: 1px solid var(--line); color: var(--muted);
   box-shadow: inset 0 1px 1px #ffffff08; transition: border-color .2s, box-shadow .2s, background-color .2s;
 }
-.search-pill:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px #a16be72e }
+.search-pill:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px #7062cc36 }
 .search-pill > svg { width: 17px; height: 17px }
 .search-pill input { min-width: 0; flex: 1; height: 100%; font-size: 13px; color: var(--text); outline: none }
 .search-pill input::placeholder { opacity: 1; color: var(--muted) }
@@ -108,14 +108,14 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 
 /* Feature */
 .hero {
-  --accent: #d2afff;
-  --muted: #ece6f5;
+  --accent: #9d91ec;
+  --muted: #d9d8ea;
   --star: #f7ce6e;
-  --glass: #110a1d70;
+  --glass: #09071a99;
   position: relative; isolation: isolate; display: grid; align-items: center;
-  min-height: clamp(264px, 30vw, 446px); color: #fcfaff;
+  min-height: clamp(264px, 30vw, 446px); color: #f8f8ff;
 }
-.hero-art { position: absolute; inset: calc(-1 * var(--bar)) 0 0; z-index: -1; overflow: hidden; background: #0d0a14 }
+.hero-art { position: absolute; inset: calc(-1 * var(--bar)) 0 0; z-index: -1; overflow: hidden; background: #06050d }
 .hero-art img {
   width: max(71%, 565px); height: 100%; position: absolute; right: 0;
   object-position: center 48%; opacity: 0; transform: scale(1.025);
@@ -129,15 +129,15 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .hero-art::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(to top, var(--bg), transparent 23%),
-    radial-gradient(ellipse at 20% 63%, #4c157534, transparent 42%),
-    linear-gradient(90deg, #0e0a16 0%, #120b1df7 23%, #150c25b5 40%, #19091d0d 67%, transparent 93%);
+    radial-gradient(ellipse at 20% 63%, #24185540, transparent 42%),
+    linear-gradient(90deg, #06050e 0%, #090719f7 23%, #0d0922c2 40%, #0a071d12 67%, transparent 93%);
 }
-[data-theme=light] .hero { --bg: #100b1ce0 }
+[data-theme=light] .hero { --bg: #080617ed }
 .hero-copy { padding-block: 32px }
 .eyebrow { display: flex; align-items: center; gap: 9px; font: 600 11px var(--display); color: var(--accent); letter-spacing: .21em; text-transform: uppercase }
 .eyebrow svg { width: 16px; height: 16px }
 .hero-title, .movie-title { letter-spacing: -.035em; margin: 10px 0 12px; line-height: 1.07 }
-.hero-title { max-width: min(55vw, 840px); font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #0b061688 }
+.hero-title { max-width: min(55vw, 840px); font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #03020c99 }
 .hero-title.long { font-size: clamp(26px, 3.7vw, 56px) }
 .hero-facts, .score, .result-meta { display: flex; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums }
 .hero-facts { gap: 10px; flex-wrap: wrap; font-size: clamp(13px, 1.08vw, 16px) }
@@ -157,43 +157,43 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .glass {
   position: relative; height: 46px; padding: 0 21px; font-size: 14px; gap: 9px;
   white-space: nowrap;
-  --edge-a: #f9eeffaa;--edge-b:#e6c7ffc7;--reflection:#ac73fa;
+  --edge-a: #d2d0ff91;--edge-b:#9f97e8c7;--reflection:#5644b6;
   color:#fff;border-radius:999px;isolation:isolate;overflow:hidden;touch-action:manipulation;
   background:
     radial-gradient(ellipse at 4% 58%,color-mix(in srgb,var(--reflection) 22%,transparent),transparent 34%),
-    linear-gradient(150deg,#ece0ff1a 0%,#bcadf008 46%,#c5bdff10 100%),var(--glass);
-  box-shadow:inset 0 0 0 .7px #ffffff24,inset 0 1.25px 3px #ffffff26,inset 0 -1.5px 3px #e1d7ff1d,
-    inset 2px 0 5px #d1aeff29, inset -2px 0 6px #e6c7ff26, 0 4px 12px #0501113b;
+    linear-gradient(150deg,#c4c0ff16 0%,#7365cb08 46%,#968de010 100%),var(--glass);
+  box-shadow:inset 0 0 0 .7px #ffffff24,inset 0 1.25px 3px #ffffff26,inset 0 -1.5px 3px #b9b8ff19,
+    inset 2px 0 5px #837bcd29, inset -2px 0 6px #a7a0e926, 0 4px 12px #02010a4d;
   -webkit-backdrop-filter:blur(12px) saturate(155%);
   backdrop-filter:blur(12px) saturate(155%);
   transition:transform .42s cubic-bezier(.19,1.6,.26,1),color .2s, background-color .2s, opacity .2s;
 }
 .glass.primary {
-  --edge-a: #ffe7ffcb;--edge-b:#f3baffef;
+  --edge-a: #c9c6ffb8;--edge-b:#9988f1dd;
   background:
-    radial-gradient(ellipse at 48% 122%,#af60ff80,transparent 50%),
-    radial-gradient(ellipse at 20% -12%,#c190ff70,transparent 50%),
-    linear-gradient(118deg,color-mix(in srgb,var(--violet) 80%,#aa52ff),var(--violet) 54%,color-mix(in srgb,var(--violet) 78%,#3b0a69));
-  box-shadow:inset 0 1px 1.5px #ffffff45,inset 2px 0 4px #e6cfff4a,inset -2px -1px 4px #eebaff38,
-    inset 0 -2px 2px #da89ff59,inset 0 3px 7px #2a054555,0 3px 10px #0701103d,0 5px 24px #7421bd38;
-  text-shadow:0 1px 2px #2708457a;
+    radial-gradient(ellipse at 48% 122%,#654ae86b,transparent 50%),
+    radial-gradient(ellipse at 20% -12%,#7966ea5c,transparent 50%),
+    linear-gradient(118deg,color-mix(in srgb,var(--violet) 80%,#583ecc),var(--violet) 54%,color-mix(in srgb,var(--violet) 78%,#100936));
+  box-shadow:inset 0 1px 1.5px #ffffff45,inset 2px 0 4px #9d92ff47,inset -2px -1px 4px #a499ff38,
+    inset 0 -2px 2px #8a76f956,inset 0 3px 7px #10073066,0 3px 10px #03010e52,0 5px 24px #351d9038;
+  text-shadow:0 1px 2px #0e082c8c;
 }
 .glass::before {
   content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   padding:1.35px;opacity:.95;
-  background:conic-gradient(from 1deg,#dcc1ff29, #c997ff30 10%,var(--edge-a) 20%,#ffffff36 30%,#c286ff40 38%,var(--edge-b) 45%,#e6cdff47 52%,#ece2ff1a 63%,var(--edge-a) 73%,#ebc7ff55 81%,#fff8ffb0 91%,#dcc1ff29);
+  background:conic-gradient(from 1deg,#918ae429, #7664d730 10%,var(--edge-a) 20%,#ffffff36 30%,#6c58c940 38%,var(--edge-b) 45%,#a19aeb47 52%,#c5c4ff1a 63%,var(--edge-a) 73%,#aaa0f455 81%,#e6e6ff9c 91%,#918ae429);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
 }
 .glass::after {
   content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
-  background:radial-gradient(ellipse 64px 40px at var(--light-x,50%) var(--light-y,12%),#fbe9ff3d,transparent 94%);
+  background:radial-gradient(ellipse 64px 40px at var(--light-x,50%) var(--light-y,12%),#d3cfff33,transparent 94%);
   transition:opacity .28s ease;
 }
 
 .glass svg { width: 18px; height: 18px }
 .save { min-width: 112px }
-.save[aria-pressed=true] { color: white; background-color: #56268ed9 }
+.save[aria-pressed=true] { color: white; background-color: #29185fee }
 .pager { padding: 0; gap: 0; flex: none; height: auto }
 .pager button { position: relative; width: 44px; height: 44px; border-radius: inherit }
 .pager button:focus-visible { outline-offset: -4px }
@@ -210,7 +210,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   transition: transform .09s ease-out;
 }
 [data-theme=light] :is(.view:not(#homeView), .home-rows, .search-results) .glass:not(.primary):not([aria-pressed=true]) {
-  color: var(--text); box-shadow: inset 0 0 0 1px #61339e32, inset 0 2px 5px white, 0 3px 10px var(--shadow);
+  color: var(--text); box-shadow: inset 0 0 0 1px #30206936, inset 0 2px 5px white, 0 3px 10px var(--shadow);
 }
 
 /* Shelves and grids use identical card measurements. */
@@ -270,11 +270,11 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .row-content .card-kind { display: none }
 .fav-btn, .remove-btn {
   position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; border-radius: 50%;
-  background: #100c1cb8; color: #fff; backdrop-filter: blur(10px); border: 1px solid #ffffff4a;
-  box-shadow: inset 0 1px 3px #fff2, 0 2px 6px #10072735;
+  background: #090719cf; color: #fff; backdrop-filter: blur(10px); border: 1px solid #ffffff4a;
+  box-shadow: inset 0 1px 3px #fff2, 0 2px 6px #07041b45;
 }
 .fav-btn svg { width: 17px; height: 17px }
-.fav-btn[aria-pressed=true] { background: #562093e8 }
+.fav-btn[aria-pressed=true] { background: #2e1e70ee }
 .fav-btn[aria-pressed=true] svg { fill: #fff }
 .fav-btn[aria-pressed=true] svg, .save[aria-pressed=true] svg { animation: confirm .28s var(--ease) }
 .fav-btn:active, .remove-btn:active, .header-tools button:active, .mobile-nav-btn:active { transform: scale(.93) }
@@ -332,7 +332,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 }
 .episode-item[aria-current=true] { border-color: var(--accent) }
 .ep-thumb { width: 34%; max-width: 206px; flex: none; aspect-ratio: 16 / 9; border-radius: 9px }
-.ep-thumb svg { z-index: 1; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: white; background: #0d0a149e; transition: background-color .2s, transform .2s }
+.ep-thumb svg { z-index: 1; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: white; background: #06050db3; transition: background-color .2s, transform .2s }
 .ep-body { display: grid; gap: 4px; min-width: 0 }
 .ep-num { color: var(--accent); font-size: 12px }
 .ep-name { font: 500 18px/1.25 var(--display) }
@@ -351,7 +351,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .gh-link { width: fit-content; margin: auto; height: 40px; gap: 8px }
 
 .toast-container { position: fixed; bottom: calc(var(--bottom) + 20px); left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - 32px); pointer-events: none }
-.toast { color: white; gap: 10px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; border-radius: 22px; padding: 5px 6px 5px 15px; background: #251832ed; backdrop-filter: blur(14px); box-shadow: 0 4px 22px #0805104a, inset 0 0 0 1px #e6c7ff45; pointer-events: auto; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .25s var(--ease) }
+.toast { color: white; gap: 10px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; border-radius: 22px; padding: 5px 6px 5px 15px; background: #111027f5; backdrop-filter: blur(14px); box-shadow: 0 4px 22px #03020b63, inset 0 0 0 1px #9990e84d; pointer-events: auto; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .25s var(--ease) }
 .toast-icon { color: var(--toast-accent) }
 .toast-close { width: 34px; height: 34px; border-radius: 50%; flex: none }
 .toast-close svg { width: 13px; height: 13px }
@@ -390,7 +390,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .row-more:hover svg { transform: translateX(3px) }
   .row-more:hover, .gh-link:hover { color: var(--text) }
   .card-open:hover img, .season-card:hover img, .episode-item:hover img { transform: scale(1.04) }
-  .result-card:hover .result-poster::after, .season-card:hover .result-poster::after { box-shadow: inset 0 0 0 1.5px #e4caffb3 }
+  .result-card:hover .result-poster::after, .season-card:hover .result-poster::after { box-shadow: inset 0 0 0 1.5px #a499f1ba }
   .result-card:not(:hover, :focus-within) :is(.fav-btn:not([aria-pressed=true]), .remove-btn) {
     opacity: 0; transform: translateY(-3px); pointer-events: none;
   }
@@ -432,8 +432,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .hero { align-items: end; min-height: clamp(268px, 64vw, 315px) }
   .hero-art img { width: 100%; mask-image: none; object-position: 34% center }
   .hero-art::after {
-    background: linear-gradient(to top, var(--bg) 0%, #160c24aa 34%, transparent 76%),
-      linear-gradient(90deg, #10091cc7, #180e2d3d 55%, transparent);
+    background: linear-gradient(to top, var(--bg) 0%, #0d0a23ba 34%, transparent 76%),
+      linear-gradient(90deg, #080618d4, #0c09264a 55%, transparent);
   }
   .hero-copy { padding: 64px 0 23px }
   .eyebrow { font-size: 10px }
@@ -520,8 +520,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 #homeView .hero-art::after {
   background:
     linear-gradient(to top, var(--bg), transparent 36px),
-    linear-gradient(to top, #110a1e 0%, #110a1eaa 28%, transparent 67%),
-    linear-gradient(90deg, #0e0a16 0%, #120b1df7 24%, #150c25d4 48%, transparent 87%);
+    linear-gradient(to top, #090719 0%, #090719b5 28%, transparent 67%),
+    linear-gradient(90deg, #06050e 0%, #090719f7 24%, #0d0a23db 48%, transparent 87%);
 }
 
 .home-rows .home-row {
@@ -564,8 +564,8 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   #homeView .hero-art::after {
     background:
       linear-gradient(to top, var(--bg), transparent 18px),
-      linear-gradient(0deg, #110a1e 5%, #110a1ee8 33%, #110a1ea1 61%, transparent 93%),
-      linear-gradient(90deg, #10091c77, transparent 86%);
+      linear-gradient(0deg, #090719 5%, #090719ed 33%, #090719b0 61%, transparent 93%),
+      linear-gradient(90deg, #08061788, transparent 86%);
   }
   #homeView .hero .actions {
     grid-area: 3 / 1 / 4 / 2;
@@ -616,9 +616,9 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
     z-index: -1;
     border: 1px solid #ffffff4a;
     border-radius: 50%;
-    background: #100c1ce6;
+    background: #090719ed;
   }
-  .home-rows .fav-btn[aria-pressed=true]::before { background: #562093f5 }
+  .home-rows .fav-btn[aria-pressed=true]::before { background: #2e1e70fa }
 }
 @media (490px <= width <= 680px) {
   .home-rows .row-content {
