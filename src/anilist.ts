@@ -109,6 +109,7 @@ query ($id: Int) {
     averageScore
     genres
     description(asHtml: false)
+    nextAiringEpisode { episode }
     airingSchedule(notYetAired: false) {
       nodes {
         episode
@@ -280,17 +281,24 @@ function normalizeAnime(media: AniListMedia): NormalizedAnime {
 }
 
 type AnimeDetails = AniListMedia & {
+  nextAiringEpisode?: { episode: number } | null
   studios?: { nodes: Array<{ name: string }> }
   airingSchedule?: { nodes: AniListAiringSchedule[] }
 }
 
 function normalizeAnimeDetail(media: AnimeDetails): AniListDetailResponse {
   const normalized: NormalizedAnime = normalizeAnime(media)
+  const airingSchedule = media.airingSchedule?.nodes ?? []
+  // Long-running series (e.g. One Piece) may have no final episode count yet.
+  if (!normalized.episodes && media.status === 'RELEASING') {
+    const aired = airingSchedule.filter(ep => ep.airingAt <= Date.now() / 1000)
+    normalized.episodes = Math.max(0, (media.nextAiringEpisode?.episode ?? 1) - 1, ...aired.map(ep => ep.episode))
+  }
 
   // Add studios
   const studios: string[] = media.studios?.nodes?.map(s => s.name) ?? []
 
-  return { ...normalized, studios, airingSchedule: media.airingSchedule?.nodes ?? [] }
+  return { ...normalized, studios, airingSchedule }
 }
 
 // Utility: strip HTML tags from AniList descriptions (regex-based, no DOM manipulation)

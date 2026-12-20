@@ -2,9 +2,13 @@
 // PLAYER — Episode & movie playback
 // ═══════════════════════════════════════
 
-import type { ShowViewCallback } from './types.js'
+import { CINEZO_ORIGIN, watchCinezo } from './cinezo.js'
+import type { ShowViewCallback, VideoSource } from './types.js'
 import { SOURCES } from './constants.js'
-import { state, getActiveSource, isRegisteredSource, setActiveSource, saveContinueWatching } from './state.js'
+import {
+  state, getActiveSource, isRegisteredSource, setActiveSource, saveContinueWatching,
+  savePlaybackPosition, type WatchingSelection,
+} from './state.js'
 import { showToast } from './toast.js'
 import { setPlayerTitle } from './router.js'
 
@@ -17,15 +21,79 @@ let playerBackText: HTMLElement
 let serverSelect: HTMLSelectElement
 let onShowView: ShowViewCallback
 let playbackRequest = 0
+let selection: WatchingSelection | undefined
+let stopTracking: (() => void) | undefined
+let lookupTimer: number | undefined
 
 export function cancelPendingPlayback(): void {
   playbackRequest++
+  if (lookupTimer !== undefined) {
+    window.clearTimeout(lookupTimer)
+    lookupTimer = undefined
+    const status = document.getElementById('sourceStatus')
+    if (status) status.hidden = true
+  }
+  stopTracking?.()
+  stopTracking = undefined
+  const fallback = document.getElementById('cinezoFallback')
+  if (fallback) {
+    fallback.hidden = true
+    fallback.onclick = null
+  }
 }
 
-function loadFrame(url: string, episodeIndex?: number): void {
-  const request = ++playbackRequest
-  const anime = isWatchingAnime()
+function sourceUrl(source: VideoSource, item: WatchingSelection) {
+  if (item.media_type === 'anime') {
+    // The anime history key stores AniList's ID. Only the outgoing VidRift URL uses TMDB.
+    const anime = state._currentAnimeData
+    return source.getAnime?.(item.tmdbId, item.episode, anime?.id === item.tmdbId ? anime.format : undefined)
+  }
+  if (item.media_type === 'tv') return source.getTv(item.tmdbId, item.season!, item.episode!)
+  return source.getMovie(item.tmdbId)
+}
+
+// Also used when returning from search or the watchlist without a new selection.
+export function restorePlayerFrame(url: string): void {
+  cancelPendingPlayback()
+  const item = selection
+  const cinezo = url.startsWith(CINEZO_ORIGIN + '/embed/')
+  document.getElementById('playerView')?.classList.toggle('cinezo-active', cinezo)
+  if (cinezo && item) {
+    // Recreate the browsing context so queued messages from an older episode
+    // cannot pass the source check even if the payload omits episode numbers.
+    if (playerFrame.src.startsWith(CINEZO_ORIGIN + '/') && playerFrame.parentNode) {
+      const { parentNode, nextSibling } = playerFrame
+      playerFrame.remove()
+      playerFrame.removeAttribute('src')
+      parentNode.insertBefore(playerFrame, nextSibling)
+    }
+    const fallback = document.getElementById('cinezoFallback')
+    const alternate = item.media_type === 'anime' ? 'vidrift' : '111movies'
+    const tryAlternate = () => switchSource(alternate, 'fallback')
+    stopTracking = watchCinezo(playerFrame, item, {
+      onPosition(value) {
+        savePlaybackPosition(item, value)
+        if (fallback) fallback.hidden = true
+      },
+      onError: tryAlternate,
+      onSilent() {
+        if (!fallback) return
+        fallback.textContent = `Try ${SOURCES[alternate]!.name}`
+        fallback.onclick = tryAlternate
+        fallback.hidden = false
+      },
+    })
+  }
+  playerFrame.src = url
+}
+
+function loadFrame(item: WatchingSelection, episodeIndex?: number): void {
+  const anime = item.media_type === 'anime'
   const active = getActiveSource(anime)
+  cancelPendingPlayback()
+  const request = playbackRequest
+  selection = item
+  saveContinueWatching(item)
   serverSelect.replaceChildren()
   for (const [key, source] of Object.entries(SOURCES)) {
     if (anime && !source.getAnime) continue
@@ -48,7 +116,7 @@ function loadFrame(url: string, episodeIndex?: number): void {
   }
   // Wait for the destination to be visible instead of racing a fixed timeout.
   void Promise.resolve(onShowView('player')).then(() => {
-    if (request === playbackRequest) playerFrame.src = url
+    if (request === playbackRequest) switchSource(active, 'initial')
   })
 }
 
@@ -63,6 +131,8 @@ export interface PlayerDom {
 }
 
 export function initPlayer(dom: PlayerDom): void {
+  cancelPendingPlayback()
+  selection = undefined
   playerFrame = dom.playerFrame
   playerTitle = dom.playerTitle
   prevEpBtn = dom.prevEpBtn
@@ -80,27 +150,14 @@ export function playEpisode(idx: number, title: string | null = null): void {
     return
   }
 
-  const source = SOURCES[getActiveSource()]
-  if (!source) {
-    console.error('No video source available')
-    return
-  }
-
   state.currentEpIndex = idx
-  const url = source.getTv(state.currentSerieId!, state.currentSeason!, ep.episode_number)
-
   if (title) {
     state._currentTitle = title
   }
   const epTitle = title ?? state._currentTitle ?? 'Unknown'
   playerTitle.textContent = `S${state.currentSeason} E${ep.episode_number} – ${ep.name}`
 
-  loadFrame(url, idx)
-
-  setPlayerTitle(`${epTitle} - S${state.currentSeason}E${ep.episode_number}`)
-
-  // Save to continue watching
-  saveContinueWatching({
+  loadFrame({
     id: `tv-${state.currentSerieId}`,
     tmdbId: state.currentSerieId!,
     media_type: 'tv',
@@ -108,34 +165,24 @@ export function playEpisode(idx: number, title: string | null = null): void {
     poster_path: state.currentPosterPath,
     season: state.currentSeason!,
     episode: ep.episode_number,
-  })
+  }, idx)
+  setPlayerTitle(`${epTitle} - S${state.currentSeason}E${ep.episode_number}`)
 }
 
 // ── Play Movie ────────────────────────
 export function playMovie(id: number, title: string): void {
-  const source = SOURCES[getActiveSource()]
-  if (!source) {
-    console.error('No video source available')
-    return
-  }
-
-  const url = source.getMovie(id)
-
   playerTitle.textContent = title
   state.currentEpisodes = []
   state.currentEpIndex = null
 
-  loadFrame(url)
-  setPlayerTitle(title)
-
-  // Save to continue watching
-  saveContinueWatching({
+  loadFrame({
     id: String(id),
     tmdbId: id,
     media_type: 'movie',
     title,
     poster_path: state.currentPosterPath,
   })
+  setPlayerTitle(title)
 }
 
 // ── Play Anime ────────────────────────
@@ -143,41 +190,27 @@ export function playAnime(idx: number, title: string | null = null): void {
   const epNum = state.currentAnimeEpisodes[idx]?.number
   if (!epNum) return
   state.currentAnimeEpIndex = idx
-  const source = SOURCES[getActiveSource(true)]
-  if (!source?.getAnime) {
-    console.error('No anime source available')
-    return
-  }
-
-  const url = source.getAnime(state.currentAnimeId!, epNum)
-
   const epTitle = title ?? state._currentAnimeTitle ?? 'Unknown'
   playerTitle.textContent = `Episode ${epNum}`
 
-  loadFrame(url, idx)
-  setPlayerTitle(`${epTitle} - Episode ${epNum}`)
-
-  // Save to continue watching
-  saveContinueWatching({
+  loadFrame({
     id: `anime-${state.currentAnimeId}`,
     tmdbId: state.currentAnimeId!,
     media_type: 'anime',
     title: epTitle,
     poster_path: state.currentPosterPath,
     episode: epNum,
-  })
+  }, idx)
+  setPlayerTitle(`${epTitle} - Episode ${epNum}`)
 }
 
 // ── Source switching ──────────────────
 
-function isWatchingAnime(): boolean {
-  return state.currentAnimeEpIndex !== null && state.currentAnimeEpisodes.length > 0
+export function changeSource(newKey: string): void {
+  switchSource(newKey, 'manual')
 }
 
-/**
- * Switch the current iframe and remember the selected source.
- */
-export function changeSource(newKey: string): void {
+function switchSource(newKey: string, mode: 'initial' | 'manual' | 'fallback'): void {
   const source = isRegisteredSource(newKey) ? SOURCES[newKey] : undefined
   if (!source) {
     console.error(`Invalid source key: ${newKey}`)
@@ -185,31 +218,40 @@ export function changeSource(newKey: string): void {
     return
   }
 
-  let url: string | undefined
-  if (isWatchingAnime()) {
-    url = source.getAnime?.(state.currentAnimeId!, state.currentAnimeEpisodes[state.currentAnimeEpIndex!]?.number)
-  } else if (state.currentEpIndex !== null && state.currentEpisodes.length > 0) {
-    // TV Episode
-    const ep = state.currentEpisodes[state.currentEpIndex]
-    if (ep) {
-      url = source.getTv(state.currentSerieId!, state.currentSeason!, ep.episode_number)
-    }
-  } else if (state.currentSerieId) {
-    // Movie
-    url = source.getMovie(state.currentSerieId)
-  }
-
+  const url = selection && sourceUrl(source, selection)
   if (!url) {
-    serverSelect.value = getActiveSource(isWatchingAnime())
+    serverSelect.value = getActiveSource(selection?.media_type === 'anime')
     showToast('No compatible source found', 'warning')
     return
   }
 
-  setActiveSource(newKey)
+  const open = (resolved: string) => {
+    if (mode === 'manual') setActiveSource(newKey)
+    restorePlayerFrame(resolved)
+    serverSelect.value = newKey
+    if (mode !== 'initial') showToast(`Switched to ${source.name}`, 'info')
+  }
+
+  if (typeof url === 'string') return open(url)
+
+  // VidRift resolves an AniList episode asynchronously. A later source choice,
+  // episode change or exit supersedes both the lookup and its timeout.
   cancelPendingPlayback()
-  playerFrame.src = url
-  serverSelect.value = newKey
-  showToast(`Switched to ${source.name}`, 'info')
+  const request = playbackRequest
+  if (mode === 'initial') playerFrame.removeAttribute('src')
+  const status = document.getElementById('sourceStatus')
+  if (status) status.hidden = false
+  const unavailable = () => {
+    if (request !== playbackRequest) return
+    showToast('No verified VidRift match for this episode. Trying VidEasy.', 'warning')
+    switchSource('videasy', 'fallback')
+  }
+  lookupTimer = window.setTimeout(unavailable, 6000)
+  url.then(resolved => {
+    if (request !== playbackRequest) return
+    if (resolved) open(resolved)
+    else unavailable()
+  }, unavailable)
 }
 
 // ── Navigation helpers ────────────────

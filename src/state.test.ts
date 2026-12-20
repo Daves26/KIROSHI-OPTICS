@@ -215,7 +215,8 @@ describe('state.ts', () => {
 
   describe('Source Management', () => {
     it('returns default source initially', () => {
-      expect(getActiveSource()).toBe('111movies')
+      expect(getActiveSource()).toBe('cinezo')
+      expect(getActiveSource(true)).toBe('cinezo')
     })
 
     it('persists the most recently selected source', () => {
@@ -229,14 +230,14 @@ describe('state.ts', () => {
     it('restores the saved source and keeps it when anime needs a fallback', () => {
       localStorageStore[LS_SOURCE_KEY] = 'vidsrc'
       expect(getActiveSource()).toBe('vidsrc')
-      expect(getActiveSource(true)).toBe('videasy')
+      expect(getActiveSource(true)).toBe('cinezo')
       expect(localStorageStore[LS_SOURCE_KEY]).toBe('vidsrc')
       expect(getActiveSource()).toBe('vidsrc')
     })
 
     it('uses the default when a saved source is no longer registered', () => {
       localStorageStore[LS_SOURCE_KEY] = 'constructor'
-      expect(getActiveSource()).toBe('111movies')
+      expect(getActiveSource()).toBe('cinezo')
     })
 
     it('remembers the selection in the current session if storage cannot be written', () => {

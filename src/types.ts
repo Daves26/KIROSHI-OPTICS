@@ -285,7 +285,7 @@ export interface VideoSource {
   name: string;
   getMovie: (id: number | string) => string;
   getTv: (id: number | string, season: number, episode: number) => string;
-  getAnime?: (id: number | string, episode?: number) => string;
+  getAnime?: (id: number | string, episode?: number, format?: string) => string | Promise<string | undefined>;
 }
 
 export type SourceKey = string;
@@ -295,7 +295,14 @@ export interface SourcesMap {
 }
 
 // ── Continue Watching Types ────────────
-export interface ContinueWatchingItem {
+export interface PlaybackPosition {
+  currentTime: number;
+  duration: number;
+  progress: number;
+  completed: boolean;
+}
+
+export interface ContinueWatchingItem extends Partial<PlaybackPosition> {
   id: string;
   tmdbId: number;
   media_type: MediaType;
@@ -304,8 +311,7 @@ export interface ContinueWatchingItem {
   posterUrl?: string;
   season?: number;
   episode?: number;
-  progress?: number;
-  completed?: boolean;
+  episodePositions?: Record<string, PlaybackPosition>;
   watchedAt: number;
 }
 

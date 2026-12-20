@@ -9,6 +9,7 @@ import { buildResultCard } from './components.js'
 import { createSearchVirtualScroller, type VirtualScroller } from '../virtualScroller.js'
 import type { ViewName } from '../types.js'
 import { getLastPlayerSrc } from '../router.js'
+import { restorePlayerFrame } from '../player.js'
 import { openCategory } from './category.js'
 import type { TmdbMedia, TmdbSearchResponse, NormalizedAnime } from '../types.js'
 
@@ -155,7 +156,7 @@ export function cancelSearch(refocusInput = false): void {
     if (!document.getElementById(`${previous}View`)?.classList.contains('active')) return
     window.scrollTo({ top, behavior: 'instant' })
     const src = state._playerSrcBeforeSearch || getLastPlayerSrc()
-    if (previous === 'player' && src && dom.playerFrame) dom.playerFrame.src = src
+    if (previous === 'player' && src && dom.playerFrame) restorePlayerFrame(src)
   })
 }
 

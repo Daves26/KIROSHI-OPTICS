@@ -342,7 +342,23 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .player-wrap { overflow: hidden; border-radius: 18px; box-shadow: 0 15px 46px var(--shadow); background: black; aspect-ratio: 16/9; width: 100%; max-height: 76svh }
 #playerFrame { display: block; width: 100%; height: 100%; border: 0 }
 .player-footer { margin-top: 22px }
+.cinezo-active .player-wrap { box-shadow: 0 0 0 1px #9d91ec4d, 0 15px 46px var(--shadow) }
+.cinezo-active .source-selector { flex-wrap: wrap }
+.cinezo-active .select-glass { border-color: color-mix(in srgb, var(--accent) 50%, transparent) }
+.watch-progress {
+  display: block; border: none; appearance: none; width: 100%; min-width: 0; height: 5px;
+  border-radius: 6px; overflow: hidden; background: var(--line); color: var(--accent);
+}
+.watch-progress::-webkit-progress-bar { background: transparent }
+.watch-progress::-webkit-progress-value { background: currentColor; border-radius: inherit }
+.watch-progress::-moz-progress-bar { background: currentColor; border-radius: inherit }
+.result-poster .watch-progress {
+  position: absolute; inset: auto 8px 9px; width: calc(100% - 16px);
+  background: #06050dc9; color: #b1a5ff; box-shadow: 0 1px 5px #06050d99;
+}
 .source-selector { gap: 12px; justify-content: center }
+.source-selector:has(#sourceStatus:not([hidden])) { flex-wrap: wrap }
+#sourceStatus { color: var(--muted); font-size: 13px }
 .select-glass { border: 1px solid var(--line); border-radius: 99px; background-color: var(--surface); padding: 10px 18px }
 .adblock-tip, .footer { text-align: center; font-size: 13px; color: var(--muted) }
 .adblock-tip { margin-top: 16px }

@@ -11,6 +11,7 @@ import { state } from './state.js'
 import { initRouter, showView as displayView, savePlayerSrc, getLastPlayerSrc, parseRoute, routeForView } from './router.js'
 import {
   initPlayer,
+  restorePlayerFrame,
   playEpisode,
   playAnime,
   changeSource,
@@ -239,7 +240,7 @@ function closeWatchlist(): void {
   if (previous === 'category' && getCurrentCategoryId()) void openCategory(getCurrentCategoryId()!)
   else if (previous === 'player' && getLastPlayerSrc()) {
     void showView('player')
-    domRefs.playerFrame.src = getLastPlayerSrc()
+    restorePlayerFrame(getLastPlayerSrc())
   } else if (previous === 'detail' && domRefs.detailContent.getAttribute('aria-busy') === 'true') {
     if (state.currentAnimeId) void openAnime(state.currentAnimeId)
     else if (state.currentSerieId && state.currentSerieType) void openDetail(state.currentSerieId, state.currentSerieType)

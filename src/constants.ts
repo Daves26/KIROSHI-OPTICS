@@ -5,6 +5,7 @@
 /// <reference types="vite/client" />
 
 import type { HomeRowConfig, SourcesMap, SourceKey } from './types.js'
+import { cinezoSource } from './cinezo.js'
 
 export const TMDB_TOKEN: string = import.meta.env.VITE_TMDB_ACCESS_TOKEN
 export const TMDB_BASE: string = 'https://api.themoviedb.org/3'
@@ -23,6 +24,7 @@ export const SKELETON_COUNT_SEARCH: number = 6
 // VIDEO SOURCES
 // ═══════════════════════════════════════
 export const SOURCES: SourcesMap = {
+  cinezo: cinezoSource,
   '111movies': {
     name: '111Movies',
     getMovie: (id: number | string): string => `https://111movies.net/movie/${id}`,
@@ -75,11 +77,6 @@ export const SOURCES: SourcesMap = {
     getMovie: (id: number | string): string => `https://rivestream.org/embed?type=movie&id=${id}`,
     getTv: (id: number | string, s: number, e: number): string => `https://rivestream.org/embed?type=tv&id=${id}&season=${s}&episode=${e}`
   },
-  cinezo: {
-    name: 'Cinezo',
-    getMovie: (id: number | string): string => `https://api.cinezo.net/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://api.cinezo.net/tv/${id}/${s}/${e}`
-  },
   vidcore: {
     name: 'VidCore',
     getMovie: (id: number | string): string => `https://vidcore.net/movie/${id}`,
@@ -114,7 +111,15 @@ export const SOURCES: SourcesMap = {
   vidrift: {
     name: 'VidRift',
     getMovie: (id: number | string): string => `https://embed.vidrift.net/embed/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`
+    getTv: (id: number | string, s: number, e: number): string => `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`,
+    async getAnime(id, episode = 1, format) {
+      const { mapAnimeEpisode } = await import('./animeMapping.js')
+      const target = await mapAnimeEpisode(Number(id), episode, format)
+      if (!target) return
+      return target.season === null
+        ? this.getMovie(target.id)
+        : this.getTv(target.id, target.season, target.episode)
+    },
   },
   vidora: {
     name: 'Vidora',
@@ -133,7 +138,7 @@ export const SOURCES: SourcesMap = {
   }
 } as const
 
-export const DEFAULT_SOURCE: SourceKey = '111movies'
+export const DEFAULT_SOURCE: SourceKey = 'cinezo'
 
 // ═══════════════════════════════════════
 // LOCAL STORAGE KEYS

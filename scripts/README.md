@@ -1,5 +1,11 @@
 # Build and catalog checks
 
+## Anime episode index
+
+Run `node scripts/update-anime-mappings.mjs` to refresh `src/anime-tmdb.json` from the [AniBridge v3 release](https://github.com/anibridge/anibridge-mappings/releases/tag/v3). To use a downloaded copy, pass the path to `mappings.min.json` as the first argument. The generated index is checked in so normal builds work without contacting GitHub. After refreshing it, review the diff and run `npm run test:run`.
+
+Each AniList ID maps to rows of `[tmdbId, season, firstAniListEpisode, lastAniListEpisode, firstTmdbEpisode]`. A null season identifies a movie, season zero holds specials and a null final episode marks an open range. The generator splits non-contiguous targets and skips intervals where episode lengths differ or multiple episodes would need splitting or merging. Keep the upstream [MIT notice](../public/anibridge-LICENSE.txt) with the distributed index.
+
 ## Initial-load bundle budget
 
 ```sh

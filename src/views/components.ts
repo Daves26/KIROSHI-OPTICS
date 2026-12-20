@@ -1,6 +1,6 @@
 import type { MediaItem, NormalizedAnime, TmdbMedia, TmdbEpisode, ContinueWatchingItem, AniListDetailResponse, MediaType } from '../types.js'
 import { CLASSES, IMG_BASE } from '../constants.js'
-import { removeFromContinueWatching, state } from '../state.js'
+import { getPlaybackPosition, removeFromContinueWatching, state } from '../state.js'
 import { escHtml, getPosterSize } from './utils.js'
 import { bindSave, icon, navigateInPlace } from './ui.js'
 import { onOpenAnime, onOpenDetail, onOpenAnimeEpisode, onPlayEpisode } from './context.js'
@@ -102,6 +102,18 @@ export function buildContinueWatchingCard(item: ContinueWatchingItem): HTMLEleme
   const episode = item.media_type === 'anime' ? `Episode ${item.episode || 1}` :
     item.media_type === 'tv' ? `S${item.season || 1} · E${item.episode || 1}` : 'Movie'
   const card = cardShell({ ...item, id }, `${icon('play')}${episode}`, true)
+  const position = getPlaybackPosition(item)
+  if (position) {
+    const bar = document.createElement('progress')
+    bar.className = 'watch-progress'
+    bar.max = 100
+    bar.value = position.progress
+    bar.setAttribute('aria-label', 'Playback progress')
+    card.querySelector('.result-poster')!.append(bar)
+    const label = position.completed ? 'Watched' : `${Math.floor(position.progress)}%`
+    card.querySelector('.result-meta')!.append(` · ${label}`)
+    card.querySelector('a')!.setAttribute('aria-label', `Continue watching ${item.title}, ${episode}, ${label}`)
+  }
   addRemoveButton(card, `Remove ${item.title} from Continue Watching`, () => removeFromContinueWatching(item.id))
   card.querySelector('a')!.onclick = event => navigateInPlace(event, () => {
     if (item.media_type === 'anime') {

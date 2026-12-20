@@ -7,6 +7,7 @@ import type {
   MediaItem,
   ContinueWatchingItem,
   ContinueWatchingMap,
+  PlaybackPosition,
   FavoritesMap,
 } from './types.js'
 import { DEFAULT_SOURCE, LS_FAVS_KEY, LS_SOURCE_KEY, LS_WATCHING_KEY, SOURCES } from './constants.js'
@@ -175,12 +176,45 @@ export function getContinueWatching(): ContinueWatchingItem[] {
     .slice(0, 20)
 }
 
-export function saveContinueWatching(item: Omit<ContinueWatchingItem, 'watchedAt'> & { watchedAt?: number }): void {
+export type WatchingSelection = Omit<ContinueWatchingItem, 'watchedAt'> & { watchedAt?: number }
+
+function episodeKey(item: WatchingSelection): string {
+  return `${item.season ?? 0}:${item.episode}`
+}
+
+export function getPlaybackPosition(item: Partial<PlaybackPosition>): PlaybackPosition | undefined {
+  const { currentTime, duration, progress, completed } = item
+  if (typeof currentTime !== 'number' || !Number.isFinite(currentTime) || currentTime < 0 ||
+      typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0 || currentTime > duration ||
+      typeof progress !== 'number' || !Number.isFinite(progress) || progress < 0 || progress > 100) return
+  return { currentTime, duration, progress, completed: completed === true }
+}
+
+export function saveContinueWatching(item: WatchingSelection): void {
   const data = readWatchingHistory()
   if (!data) return
-  data[item.id] = {
-    ...item,
-    watchedAt: Date.now(),
+  const previous = data[item.id]
+  const entry: ContinueWatchingItem = { ...item, watchedAt: Date.now() }
+  if (previous?.media_type === item.media_type && previous.tmdbId === item.tmdbId) {
+    // Keep one shelf card per title, but remember each episode independently.
+    const positions = previous.episodePositions
+    if (positions) entry.episodePositions = positions
+    const saved = item.episode == null ? previous : positions?.[episodeKey(item)]
+    if (saved && item.progress == null) Object.assign(entry, getPlaybackPosition(saved))
+  }
+  data[item.id] = entry
+  writeWatchingHistory(data)
+}
+
+export function savePlaybackPosition(item: WatchingSelection, position: PlaybackPosition): void {
+  const data = readWatchingHistory()
+  const entry = data?.[item.id]
+  // Another tab may have removed this title or moved on to a different episode.
+  if (!data || !entry || entry.tmdbId !== item.tmdbId || entry.media_type !== item.media_type ||
+      entry.episode !== item.episode || entry.season !== item.season) return
+  Object.assign(entry, position, { watchedAt: Date.now() })
+  if (item.episode != null) {
+    entry.episodePositions = { ...entry.episodePositions, [episodeKey(item)]: position }
   }
   writeWatchingHistory(data)
 }

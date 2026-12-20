@@ -20,9 +20,9 @@
 - 🎌 **Anime Integration** — Full anime support via AniList API with trending and popular rows
 - 📚 **Explore Categories** — Open any catalog row in its own shareable view and keep browsing with infinite scroll
 - 🔍 **Unified Search** — Search across TMDB and AniList simultaneously with deduplication
-- 📺 **Multi-Source Player** — selectable third-party embed sources
+- 📺 **Multi-Source Player** — Kiroshi-themed Cinezo embeds with a choice of alternative sources
 - ❤️ **Watchlist** — Save your favorite movies, series, and anime to a personal watchlist
-- ⏯️ **Continue Watching** — Reopen the last selected title or episode (embedded players do not expose playback position)
+- ⏯️ **Continue Watching** — Reopen a title or episode and see playback progress when Cinezo reports it
 - 🎨 **Liquid Glass UI** — Beautiful glassmorphic design with smooth animations
 - 🌓 **Theme Toggle** — Switch between dark and light themes
 - 📱 **Responsive** — Works on desktop, tablet, and mobile with adaptive layouts
@@ -45,7 +45,7 @@
 | **Language** | [TypeScript 6](https://www.typescriptlang.org/) |
 | **Testing** | [Vitest](https://vitest.dev/) + [@testing-library/dom](https://testing-library.com/) + [happy-dom](https://github.com/capricorn86/happy-dom) |
 | **APIs** | [TMDB API](https://www.themoviedb.org/documentation/api), [AniList GraphQL](https://anilist.gitbook.io/anilist/apiv2/) |
-| **Video Sources** | VidEasy, MoviesAPI, VidSrc, VidRock, 111Movies, VidNest, VidLink, RiveStream, and more |
+| **Video Sources** | Cinezo (default), VidRift, VidEasy, MoviesAPI, VidSrc, VidRock, 111Movies, VidNest, VidLink, RiveStream, and more |
 | **Caching** | Bounded localStorage cache + PWA Service Worker |
 | **Deployment** | [Vercel](https://vercel.com/) |
 
@@ -174,7 +174,15 @@ Contributions are welcome! Here's how you can help:
 
 ### Local data and navigation
 
-Watchlist entries are stored in your browser and are keyed by catalog, media type and ID. Older watchlists are migrated automatically. Shared links support `#/category/{id}`, `#/movie/{id}`, `#/tv/{id}`, `#/tv/{id}/season/{number}`, `#/anime/{id}` and `#/watchlist`. Each catalog row (except Continue Watching) has a View more link that opens a paginated grid. Scroll to load more automatically or use the Load more button; returning from a title restores the category position. Continue Watching saves the selected episode, not playback time inside third-party players.
+Watchlist entries are stored in your browser and are keyed by catalog, media type and ID. Older watchlists are migrated automatically. Shared links support `#/category/{id}`, `#/movie/{id}`, `#/tv/{id}`, `#/tv/{id}/season/{number}`, `#/anime/{id}` and `#/watchlist`. Each catalog row (except Continue Watching) has a View more link that opens a paginated grid. Scroll to load more automatically or use the Load more button. Returning from a title restores the category position.
+
+### Playback and progress
+
+[Cinezo](https://cinezo.live/) is the default for movies, TV and anime. The Source menu remembers explicit choices on this device. If Cinezo reports a playback error, Kiroshi tries 111Movies for movies and TV or VidRift for anime without overwriting that preference. Some embedded error pages cannot report a failure to Kiroshi. After ten seconds without playback updates, a shortcut lets you try the alternative manually.
+
+When using VidRift for anime, Kiroshi converts the AniList title and episode to a TMDB movie or a specific TV season and episode. It uses an episode index derived from [AniBridge v3](https://github.com/anibridge/anibridge-mappings) and checks competing season orders against TMDB. If the lookup times out or there is no unique match, Kiroshi tries VidEasy with the original AniList ID. A successful lookup does not guarantee video availability. Use the Source menu if a provider cannot play the selected episode.
+
+Continue Watching remembers the selected title or episode for every source. When the active Cinezo frame sends playback events, Kiroshi also saves elapsed time, duration and percentage locally for each movie and episode. It saves regular updates every five seconds and flushes pending progress on pause, seek, navigation and page exit. Removing a title from Continue Watching clears its saved positions. Automatic seeking on return depends on the provider.
 
 ## 📄 License
 
@@ -184,6 +192,7 @@ See the repository for licensing information.
 
 - [TMDB](https://www.themoviedb.org/) for the movie and series data API
 - [AniList](https://anilist.co/) for the anime data API
+- [AniBridge mappings](https://github.com/anibridge/anibridge-mappings) for episode correspondences ([license](public/anibridge-LICENSE.txt), [refresh instructions](scripts/README.md#anime-episode-index))
 - All video source providers for embedding functionality
 
 ---
