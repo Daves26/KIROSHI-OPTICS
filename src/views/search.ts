@@ -12,7 +12,8 @@ import type { ViewName, TmdbMedia, TmdbSearchResponse, NormalizedAnime } from '.
 
 type SearchItem = TmdbMedia | NormalizedAnime
 let searchVersion = 0
-let searchItems: SearchItem[] = []
+const bySource = new Map<string, SearchItem>()
+let searchGroups: SearchItem[][] = []
 let tmdbPage = 0
 let animePage = 0
 let tmdbHasMore = true
@@ -25,7 +26,8 @@ function invalidateSearch(): void {
   failures.clear()
   searchScroller?.destroy()
   searchScroller = null
-  searchItems = []
+  bySource.clear()
+  searchGroups = []
   tmdbPage = 0
   animePage = 0
   tmdbHasMore = true
@@ -82,17 +84,42 @@ export function restoreFilters(hash = ''): void {
   const previous = searchRoute()
   if (format) format.value = params.get('format') || ''
   if (year) year.value = (params.get('year') || '').replace(/[^0-9]/g, '').slice(0,4)
-  if (searchItems.length && previous !== searchRoute()) renderResults(searchItems)
+  if (searchGroups.length && previous !== searchRoute()) renderResults(searchGroups)
 }
 
-function renderResults(all: SearchItem[]): void {
+const sourceKey = (item: SearchItem) => item.media_type + ':' + item.id
+
+// Keep every source route, but give a known film a single slot in the order it first appeared.
+function groupResults(index?: Record<number, number>): SearchItem[][] {
+  const groups = new Map<string, SearchItem[]>()
+  for (const [key, item] of bySource) {
+    const film = item.media_type === 'anime' ? index?.[item.id] : undefined
+    const filmKey = film !== undefined ? 'movie:' + film : null
+    const groupKey = filmKey && bySource.has(filmKey) ? filmKey : key
+    const group = groups.get(groupKey)
+    if (!group) groups.set(groupKey, [item])
+    else if (item.media_type === 'movie') group.unshift(item)
+    else group.push(item)
+  }
+  return [...groups.values()]
+}
+
+function renderResults(all: SearchItem[][]): void {
   const [format, year] = filterInputs()
   const focused = document.activeElement
   const card = focused?.closest<HTMLElement>('[data-media-type]')
-  const items = all.filter(item => {
+  const matches = (item: SearchItem) => {
     const date = 'year' in item ? item.year : 'release_date' in item ? item.release_date : 'first_air_date' in item ? item.first_air_date : ''
     return (!format?.value || item.media_type === format.value) && (!year?.value || String(date || '').startsWith(year.value))
-  })
+  }
+  const items: SearchItem[] = []
+  let focusedVisible: SearchItem | undefined
+  for (const group of all) {
+    const visible = group.find(matches)
+    if (!visible) continue
+    items.push(visible)
+    if (card && group.some(item => String(item.id) === card.dataset.id && item.media_type === card.dataset.mediaType)) focusedVisible = visible
+  }
   const hint = document.querySelector('#filters span')
   if (hint) hint.textContent = format?.value || year?.value ? items.length + ' of ' + all.length + ' loaded titles' : 'Filters apply to loaded titles'
   if (!items.length && all.length) {
@@ -108,9 +135,9 @@ function renderResults(all: SearchItem[]): void {
   } else {
     dom.resultsGrid.replaceChildren(...items.map(item => buildResultCard(item)))
   }
-  if (card && !card.isConnected) {
+  if (card && !card.isConnected && focusedVisible) {
     const replacement = Array.from(dom.resultsGrid.querySelectorAll<HTMLElement>('[data-id]')).find(el =>
-      el.dataset.id === card.dataset.id && el.dataset.mediaType === card.dataset.mediaType)
+      el.dataset.id === String(focusedVisible.id) && el.dataset.mediaType === focusedVisible.media_type)
     replacement?.querySelector<HTMLElement>(focused?.matches('button') ? 'button' : 'a')?.focus({ preventScroll: true })
   }
 }
@@ -129,7 +156,7 @@ export function searchFor(q: string): void {
 export function setupSearch(): void {
   function applyFilters() {
     history.replaceState(history.state, '', searchRoute())
-    if (searchItems.length) renderResults(searchItems)
+    if (searchGroups.length) renderResults(searchGroups)
   }
   for (const input of filterInputs()) input?.addEventListener('input', applyFilters)
   document.getElementById('resetFilters')?.addEventListener('click', () => {
@@ -250,8 +277,9 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
       const items = await load()
       if (version !== searchVersion) return
       succeeded = true
-      if (!batch.length && !searchItems.length && items.length) {
-        renderResults(items)
+      if (!batch.length && !searchGroups.length && items.length) {
+        searchGroups = items.map(item => [item])
+        renderResults(searchGroups)
         dom.resultsCount.textContent = 'Searching other sources…'
       }
       batch.push(...items)
@@ -278,25 +306,27 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     if (version !== searchVersion) return
     failures = failed
     if (!succeeded && failed.size) return showSearchError()
-    const movies = new Set([...searchItems, ...batch].filter(i => i.media_type === 'movie').map(i => i.id))
-    const mapping = movies.size && batch.some(i => i.media_type === 'anime') ? await import('virtual:anime-movies').catch(() => null) : null
-    if (version !== searchVersion) return
-    const key = (i: SearchItem) => i.media_type + ':' + i.id
-    const seen = new Set(searchItems.map(key))
     const term = normalizeTitle(query)
     for (const item of batch.sort((a,b) => rank(a, term) - rank(b, term))) {
-      if (seen.has(key(item))) continue
-      if (item.media_type === 'anime' && movies.has(mapping?.default[item.id] ?? -1)) continue
-      seen.add(key(item))
-      searchItems.push(item)
+      const key = sourceKey(item)
+      if (!bySource.has(key)) bySource.set(key, item)
     }
+    let hasAnime = false, hasMovies = false
+    for (const item of bySource.values()) {
+      if (item.media_type === 'anime') hasAnime = true
+      if (item.media_type === 'movie') hasMovies = true
+      if (hasAnime && hasMovies) break
+    }
+    const mapping = hasAnime && hasMovies ? await import('virtual:anime-movies').catch(() => null) : null
+    if (version !== searchVersion) return
+    searchGroups = groupResults(mapping?.default)
     state.searchPage = page
-    const count = searchItems.length
+    const count = searchGroups.length
     const incomplete = failed.size > 0 && !count
     const more = tmdbHasMore || animeHasMore
     dom.resultsCount.textContent = incomplete ? 'Search incomplete' :
       `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${more ? ' loaded' : ''}${failed.size ? ' · Missing ' + [...failed].join(', ') : ''}`
-    renderResults(searchItems)
+    renderResults(searchGroups)
     if (!count) showSearchMessage(incomplete
       ? [...failed].join(', ') + ' unavailable. Try again to check the rest.'
       : more ? 'No matches on this page. Load more to continue.' : 'No results found. Try a different title.')
@@ -315,7 +345,7 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
 }
 
 function showSearchError(): void {
-  if (searchItems.length) {
+  if (searchGroups.length) {
     dom.resultsCount.textContent = 'Could not load more results. Try again.'
   } else {
     dom.resultsCount.textContent = 'Search unavailable'
@@ -331,7 +361,7 @@ function showSearchMessage(text: string): void {
   message.className = 'empty'
   message.textContent = text
   dom.resultsGrid.replaceChildren(message)
-  if (!searchItems.length && !tmdbHasMore && !animeHasMore) {
+  if (!searchGroups.length && !tmdbHasMore && !animeHasMore) {
     const explore = document.createElement('button')
     explore.className = 'glass'
     explore.textContent = 'Explore trending titles'

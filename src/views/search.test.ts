@@ -26,6 +26,7 @@ describe('search concurrency and pagination', () => {
       <section class="view active" id="homeView">
         <div id="rows"></div><div id="hero"></div>
         <div id="results"><div id="title"></div><div id="count"></div><div id="grid"></div>
+          <div id="filters"><select id="format"><option value="">All</option><option value="anime">Anime</option><option value="movie">Movies</option></select><input id="year"><span></span><button id="resetFilters">Clear filters</button></div>
           <div id="more"><button id="moreBtn">Load more</button></div>
         </div>
       </section>
@@ -58,6 +59,55 @@ describe('search concurrency and pagination', () => {
     mocks.anime.mockResolvedValue({ results: [47,54].map(id => ({ id, title: 'Anime', media_type: 'anime' })), hasNextPage: false })
     await doSearch('Movie')
     expect(Array.from(document.querySelectorAll('#grid a'), link => link.getAttribute('href'))).toEqual(['#/movie/149', '#/anime/54'])
+  })
+
+  it('keeps both routes for a mapped film when filters change, without refetching', async () => {
+    mocks.tmdb.mockResolvedValue({ results: [
+      { id: 149, media_type: 'movie', title: 'Film', release_date: '2001-11-02' },
+      { id: 149, media_type: 'tv', name: 'Film' },
+    ], total_pages: 1 })
+    mocks.anime.mockResolvedValue({ results: [
+      { id: 47, media_type: 'anime', title: 'Film', year: '2000' },
+    ], hasNextPage: false })
+    await doSearch('Film')
+    const links = () => Array.from(document.querySelectorAll('#grid a'), a => a.getAttribute('href'))
+    const set = (id: string, value: string) => {
+      const field = document.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)!
+      field.value = value
+      field.dispatchEvent(new Event('input'))
+    }
+    expect(links()).toEqual(['#/movie/149', '#/tv/149'])
+    expect(document.querySelector('#count')?.textContent).toBe('2 results')
+    set('format', 'anime')
+    expect(links()).toEqual(['#/anime/47'])
+    expect(document.querySelector('#filters span')?.textContent).toBe('1 of 2 loaded titles')
+    set('format', 'movie')
+    expect(links()).toEqual(['#/movie/149'])
+    set('format', '')
+    set('year', '2000')
+    expect(links()).toEqual(['#/anime/47'])
+    document.querySelector<HTMLButtonElement>('#resetFilters')!.click()
+    expect(links()).toEqual(['#/movie/149', '#/tv/149'])
+    expect(mocks.tmdb).toHaveBeenCalledTimes(1)
+    expect(mocks.anime).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['later page', 'retry'])('does not append a second copy when TMDB finds an existing anime on a %s', async mode => {
+    if (mode === 'retry') mocks.tmdb.mockRejectedValueOnce(new Error('offline'))
+    else mocks.tmdb.mockResolvedValueOnce({results: [], total_pages: 2})
+    mocks.tmdb.mockResolvedValueOnce(mode === 'retry' ? result(149, 1, 1) : result(149, 2, 2))
+    mocks.anime.mockResolvedValue({ results: [
+      { id: 47, media_type: 'anime', title: 'Exact' }, { id: 54, media_type: 'anime', title: 'Other' },
+    ], hasNextPage: false })
+    const input = document.querySelector<HTMLInputElement>('#input')!
+    input.value = 'Exact'
+    await doSearch(input.value)
+    const links = () => Array.from(document.querySelectorAll('#grid a'), a => a.getAttribute('href'))
+    expect(links()).toEqual(['#/anime/47', '#/anime/54'])
+    document.querySelector<HTMLButtonElement>('#moreBtn')!.click()
+    await vi.waitFor(() => expect(links()).toContain('#/movie/149'))
+    expect(links()).toEqual(['#/movie/149', '#/anime/54'])
+    expect(document.querySelector('#count')?.textContent).toBe('2 results')
   })
 
   it('keeps existing anime ahead of later movie pages', async () => {
