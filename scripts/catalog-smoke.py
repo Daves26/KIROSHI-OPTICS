@@ -134,7 +134,18 @@ def drive_catalog(browser, origin, width, height):
         expect(detail.get_by_role('button', name='Saved — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
         detail.get_by_role('button', name='Back', exact=True).press('Enter')
         expect(home).to_be_visible()
-        expect(card).to_be_visible()
+        expect(card).to_be_focused()
+
+        # A movie may appear in more than one collection. Browser Back must
+        # return to the activated copy, not the first matching URL on Home.
+        trending = home.get_by_role('group', name='Trending Now', exact=True)
+        trending.scroll_into_view_if_needed()
+        second_copy = trending.get_by_role('link', name='View Fixture Movie')
+        second_copy.tap() if mobile else second_copy.press('Enter')
+        expect(detail.get_by_role('heading', name='Fixture Movie', exact=True)).to_be_visible()
+        page.go_back()
+        expect(second_copy).to_be_focused()
+        expect(second_copy).to_be_in_viewport()
 
         search = page.locator('#searchInput')
         search.fill(QUERY)
@@ -143,6 +154,12 @@ def drive_catalog(browser, origin, width, height):
         for title in ('Fixture Movie', 'Fixture Series', 'Fixture Anime'):
             expect(results.get_by_role('link', name=f'View {title}')).to_be_visible()
         expect(results.get_by_role('button', name='Watchlist — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
+        search_copy = results.get_by_role('link', name='View Fixture Movie')
+        search_copy.tap() if mobile else search_copy.press('Enter')
+        expect(detail.get_by_role('heading', name='Fixture Movie', exact=True)).to_be_visible()
+        detail.get_by_role('button', name='Back', exact=True).click()
+        expect(search_copy).to_be_focused()
+        expect(page).to_have_url(re.compile(r'#/search/Fixture$'))
         save_series = results.get_by_role('button', name='Watchlist — Fixture Series')
         if mobile:
             save_series.tap()
@@ -157,6 +174,12 @@ def drive_catalog(browser, origin, width, height):
         for title in ('Fixture Movie', 'Fixture Series'):
             expect(watchlist.get_by_role('link', name=f'View {title}')).to_be_visible()
         expect(watchlist.get_by_role('link', name='View Fixture Anime')).to_have_count(0)
+        saved_copy = watchlist.get_by_role('link', name='View Fixture Movie')
+        saved_copy.tap() if mobile else saved_copy.press('Enter')
+        expect(detail.get_by_role('heading', name='Fixture Movie', exact=True)).to_be_visible()
+        page.go_back()
+        # The watchlist recreates its card elements on entry.
+        expect(saved_copy).to_be_focused()
         assert {'/3/movie/popular', '/3/movie/101', '/3/search/multi', 'anime-search'}.issubset(fixture_calls)
         # The global skip link moves keyboard focus, not the hash-router location.
         url, history_size = page.url, page.evaluate('history.length')
@@ -180,7 +203,7 @@ def drive_catalog(browser, origin, width, height):
         assert '/3/movie/popular' not in fixture_calls
         page.locator('#logoBtn').click()
         expect(card).to_be_visible()
-        print(f'PASS {width}×{height}: Home → detail → return; TMDB/AniList search; watchlist save, reload and remove.')
+        print(f'PASS {width}×{height}: Return focus from shelves, search and watchlist; TMDB/AniList search; watchlist save, reload and remove.')
     finally:
         context.close()
         assert not unexpected, unexpected

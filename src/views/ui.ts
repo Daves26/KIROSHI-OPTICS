@@ -21,12 +21,7 @@ export const detailSkeleton = `
 
 export const episodeSkeleton = '<div class="episode-item skeleton" aria-hidden="true"></div>'.repeat(6)
 
-// Keep links usable in a new tab, including modified clicks.
-export function navigateInPlace(event: MouseEvent, open: () => void): void {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-  event.preventDefault()
-  open()
-}
+export { navigateInPlace } from '../returnFocus.js'
 
 function paintSave(button: HTMLButtonElement, saved: boolean): void {
   const compact = button.classList.contains(CLASSES.FAV_BTN)

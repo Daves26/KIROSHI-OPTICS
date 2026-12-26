@@ -4,6 +4,7 @@ import type { ViewName, ViewRefs } from './types.js'
 import { limitedNetwork, LS_FAVS_KEY, LS_WATCHING_KEY } from './constants.js'
 import { validateToken, clearCache } from './api.js'
 import { state } from './state.js'
+import { captureReturnLink, resolveReturnLink, type ReturnLink } from './returnFocus.js'
 import { initRouter, showView as displayView, parseRoute, routeForView } from './router.js'
 import {
   initPlayer,
@@ -97,7 +98,7 @@ let homePosition = 0
 let listPosition = 0
 let episodePosition = 0
 let detailPosition = 0
-let originLink = ''
+let originLink: ReturnLink | null = null
 function followRoute(action: () => void) {
   handlingRoute = true
   try { action() } finally { handlingRoute = false }
@@ -128,8 +129,7 @@ function showView(name: ViewName): Promise<void> {
   if (current === 'detail' && !openingTitle) detailPosition = window.scrollY
   if (openingTitle && (current === 'category' || current === 'home' || current === 'favs')) {
     detailOrigin = current
-    const link = document.activeElement?.closest('a')
-    originLink = link?.getAttribute('href') ?? routeForView('detail', state) ?? ''
+    originLink = captureReturnLink(views[current], routeForView('detail', state))
   }
   if (name !== 'detail') cancelDetailRequest()
   if (name !== 'home') leaveSearch(openingTitle)
@@ -149,14 +149,15 @@ function showView(name: ViewName): Promise<void> {
   const top = name === 'home' && current !== 'home' && (!searching || current === 'detail') ? homePosition
     : name === 'favs' && current === 'detail' && detailOrigin === 'favs' ? listPosition
     : name === 'episodes' && current === 'player' ? episodePosition : name === 'detail' && !openingTitle ? detailPosition : 0
+  const version = routeVersion
   void ready.then(() => {
-    if (activeView() !== name) return
+    if (routeVersion !== version || activeView() !== name) return
     if (top) window.scrollTo({ top, behavior: 'instant' })
     if ((name === detailOrigin && current === 'detail') || (name === 'episodes' && current === 'player')) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (activeView() !== name) return
+        if (routeVersion !== version || activeView() !== name) return
         const target = name === 'episodes' ? views.episodes.querySelector<HTMLElement>('[aria-current]') :
-          Array.from(views[name].querySelectorAll('a')).find(a => a.getAttribute('href') === originLink)
+          resolveReturnLink(originLink, views[name])
         target?.focus({ preventScroll: true })
         target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }))
