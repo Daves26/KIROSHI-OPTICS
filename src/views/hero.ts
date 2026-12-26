@@ -209,40 +209,54 @@ export function initHero(hero: HTMLElement): void {
   async function start(): Promise<void> {
     let previous: string | null = null
     try { previous = sessionStorage.getItem(LAST_FEATURE) } catch { /* Shuffle without history. */ }
-    const filmList = candidates('top-movies', previous).catch(() => [])
-    const showList = candidates('top-series', previous).catch(() => [])
+    let movies: Feature[] = [], series: Feature[] = []
+    const filmList = candidates('top-movies', previous).catch(() => []).then(items => movies = items)
+    const showList = candidates('top-series', previous).catch(() => []).then(items => series = items)
+    let pendingCatalog = true
+    const both = Promise.all([filmList, showList]).then(() => { pendingCatalog = false })
     let preferSeries = previous ? previous.startsWith('movie:') : Math.random() < .5
-    // On a constrained link, make the first available title actionable without
-    // waiting for either a second catalog or a large image to finish.
-    const firstPool = limited ? await Promise.race([filmList, showList]) : []
-    const preview = limited ? firstPool[0] ?? (await filmList)[0] ?? (await showList)[0] : undefined
-    if (preview) caption(preview)
-    const firstImage = preview && loadBackdrop(preview, true, BACKDROP_TIMEOUT_MS).then(image => {
-      if (image) {
-        art.append(image)
-        image.classList.add('selected')
-      }
-      return image
-    })
-    const [movies, series] = await Promise.all([filmList, showList])
-    if (preview) preferSeries = preview.media_type === 'tv'
+
+    // Start decoding as soon as either catalog can supply a candidate, even
+    // if the browser does not expose its connection speed. If both are ready
+    // together, keep the normal movie/series preference.
+    const firstPool = await Promise.race([filmList, showList])
+    if (!movies.length && !series.length) await both
+    if (limited && firstPool.length) preferSeries = firstPool[0]!.media_type === 'tv'
+    let preview: Feature | undefined
 
     let slots = MAX_SLIDES
     let next = 0
     const readyOrder: number[] = []
-    const startupDeadline = performance.now() + BACKDROP_TIMEOUT_MS
+    let startupDeadline = performance.now() + BACKDROP_TIMEOUT_MS
 
     // Two lanes keep a slow picture from blocking the rest of the carousel.
     // Reserve a slot before starting work so we don't overfetch the last slide.
     async function fill(): Promise<void> {
-      while (slots && next < MAX_BACKDROP_ATTEMPTS && (movies.length || series.length)) {
+      while (slots && next < MAX_BACKDROP_ATTEMPTS) {
+        if (!movies.length && !series.length) {
+          if (!pendingCatalog) return
+          await both
+          // A late catalog gets its own opportunity after an empty/failed
+          // first one. Waiting for metadata is not an image decode timeout.
+          if (!slides.length) startupDeadline = performance.now() + BACKDROP_TIMEOUT_MS
+          continue
+        }
         const timeout = slides.length ? BACKDROP_TIMEOUT_MS : startupDeadline - performance.now()
-        if (timeout <= 0) return
+        if (timeout <= 0) {
+          if (!pendingCatalog) return
+          // Don't spend the sibling's fresh budget retrying the stalled pool.
+          movies.length = series.length = 0
+          continue
+        }
         const data = (preferSeries ? series.shift() ?? movies.shift() : movies.shift() ?? series.shift())!
         preferSeries = data.media_type === 'movie'
         const order = next++
         slots--
-        const image = await (data === preview ? firstImage : loadBackdrop(data, order === 0, timeout))
+        if (order === 0 && limited) {
+          preview = data
+          caption(data)
+        }
+        const image = await loadBackdrop(data, order === 0, timeout)
         if (!image) {
           slots++
           continue
@@ -255,7 +269,8 @@ export function initHero(hero: HTMLElement): void {
         const position = following < 0 ? slides.length : following
         readyOrder.splice(position, 0, order)
         slides.splice(position, 0, { data, image })
-        if (data !== preview) art.insertBefore(image, slides[position + 1]?.image ?? null)
+        art.insertBefore(image, slides[position + 1]?.image ?? null)
+        if (!selected && data === preview) image.classList.add('selected')
         if (!selected && data !== preview) select(0)
         else {
           current = selected ? slides.indexOf(selected) : 0
@@ -265,6 +280,9 @@ export function initHero(hero: HTMLElement): void {
             schedule()
           }
         }
+        // On data saver keep the second request reserved for the other
+        // catalog, rather than using that bandwidth to race two backdrops.
+        if (limited && order === 0 && pendingCatalog) await both
         // Resume preloading at the edge of the ready slides.
         if (slides.length >= (limited ? 2 : 3)) {
           refill = () => { refill = undefined; void fill() }

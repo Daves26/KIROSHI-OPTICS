@@ -55,6 +55,53 @@ afterEach(() => {
 })
 
 describe('progressive hero image loading', () => {
+  it.each(['movie', 'tv'])('on a normal connection reveals the available %s catalog without waiting for its sibling', async fast => {
+    vi.useFakeTimers()
+    const late = pending()
+    getPage.mockImplementation(async (path: string) => {
+      const isTv = path === '/tv/top_rated'
+      if (isTv !== (fast === 'tv')) await late.promise
+      return { results: isTv ? [series(3)] : [movie(1)], total_pages: 1 }
+    })
+    const images = mockImages(() => Promise.resolve())
+    initHero(el('hero'))
+    await vi.advanceTimersByTimeAsync(0)
+    const first = fast === 'tv' ? '#/tv/3' : '#/movie/1'
+    expect(featured()).toBe(first)
+    expect(images).toHaveLength(1)
+    expect(el('hero').getAttribute('aria-busy')).toBe('false')
+    await vi.advanceTimersByTimeAsync(5000)
+    late.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(images).toHaveLength(2)
+    expect(featured()).toBe(first)
+    el('heroNext').click()
+    expect(featured()).toBe(fast === 'tv' ? '#/movie/1' : '#/tv/3')
+  })
+
+  it('recovers when every first-catalog image times out before the other catalog responds', async () => {
+    vi.useFakeTimers()
+    const late = pending()
+    const held = pending()
+    getPage.mockImplementation(async (path: string) => {
+      if (path === '/tv/top_rated') {
+        await late.promise
+        return { results: [series(3)], total_pages: 1 }
+      }
+      return { results: [movie(1), movie(2), movie(4)], total_pages: 1 }
+    })
+    const images = mockImages(image => image.src.endsWith('/series-3.jpg') ? Promise.resolve() : held.promise)
+    initHero(el('hero'))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(images).toHaveLength(2)
+    late.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(featured()).toBe('#/tv/3')
+    expect(images).toHaveLength(3)
+    expect(el('hero').classList.contains('unavailable')).toBe(false)
+    held.resolve()
+  })
+
   it('offers actions before the second catalog and backdrop arrive on a slow connection', async () => {
     vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } })
     const backdrop = pending()
