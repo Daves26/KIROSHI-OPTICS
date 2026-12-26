@@ -94,6 +94,23 @@ describe('continue watching a series', () => {
     expect(document.querySelector('.ep-name')?.textContent).toBe('Pilot')
   })
 
+  it('retains the requested episode through a retry', async () => {
+    state.currentSerieId = 17
+    api.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(season)
+    await openSeason(2,'Series',1)
+    document.querySelector<HTMLButtonElement>('#episodes button')!.click()
+    await vi.waitFor(() => expect(playEpisode).toHaveBeenCalledWith(0,'Series'))
+  })
+
+  it('omits future episodes and explains an unavailable resume', async () => {
+    state.currentSerieId = 17
+    api.mockResolvedValueOnce({ episodes: [{ episode_number: 5, air_date: '2999-01-01' }] })
+    await openSeason(2,'Series',5)
+    expect(document.querySelector('[data-episode]')).toBeNull()
+    expect(document.querySelector('#episodes [role=status]')?.textContent).toContain('unavailable')
+    expect(playEpisode).not.toHaveBeenCalled()
+  })
+
   it('resumes the saved episode while the season is still open', async () => {
     state.currentSerieId = 1
     api.mockResolvedValueOnce(season)

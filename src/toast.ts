@@ -1,7 +1,3 @@
-// ═══════════════════════════════════════
-// TOAST NOTIFICATIONS
-// ═══════════════════════════════════════
-
 import { escHtml } from './views/utils.js'
 import type { ToastType, ToastConfig } from './types.js'
 
@@ -44,7 +40,7 @@ const TOAST_TYPES: Record<ToastType, ToastConfig> = {
 }
 
 function getContainer(): HTMLElement {
-  if (!container) {
+  if (!container?.isConnected) {
     container = document.createElement('div')
     container.className = 'toast-container'
     container.setAttribute('aria-live', 'polite')
@@ -61,12 +57,12 @@ export function showToast(message: string, type: ToastType = 'info', duration: n
   // Remove oldest toast if max reached
   if (toasts.length >= TOAST_MAX) {
     const oldest = toasts.shift()
-    oldest?.querySelector('button')?.click()
+    oldest?.querySelector<HTMLButtonElement>('.toast-close')?.click()
   }
 
   const toast = document.createElement('div')
   toast.className = 'toast'
-  toast.setAttribute('role', 'status')
+  toast.setAttribute('aria-atomic', 'true')
   toast.innerHTML = `
     <span class="toast-icon">${toastType.icon}</span>
     <span class="toast-message">${escHtml(message)}</span>
@@ -93,7 +89,28 @@ export function showToast(message: string, type: ToastType = 'info', duration: n
     setTimeout(() => toast.remove(), 260)
   }
 
-  const timer = setTimeout(dismiss, duration)
+  let remaining = duration
+  let started = performance.now()
+  let timer = setTimeout(dismiss, duration)
+  const holds = new Set<string>()
+  function hold(reason: string) {
+    if (!holds.size) {
+      clearTimeout(timer)
+      remaining = Math.max(0, remaining - (performance.now() - started))
+    }
+    holds.add(reason)
+  }
+  function release(reason: string) {
+    if (!holds.delete(reason) || holds.size) return
+    started = performance.now()
+    timer = setTimeout(dismiss, remaining)
+  }
+  toast.onpointerenter = () => hold('pointer')
+  toast.onpointerleave = () => release('pointer')
+  toast.addEventListener('focusin', () => hold('focus'))
+  toast.addEventListener('focusout', event => {
+    if (!toast.contains(event.relatedTarget as Node | null)) release('focus')
+  })
   toast.querySelector('button')!.onclick = dismiss
   return toast
 }

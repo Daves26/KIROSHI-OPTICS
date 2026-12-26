@@ -2,16 +2,14 @@ import { CLASSES, SKELETON_COUNT_SEARCH, SEARCH_DEBOUNCE_MS } from '../constants
 import { tmdb } from '../api.js'
 import { searchAnime as searchAnimeFromAnilist } from '../anilist.js'
 import { state } from '../state.js'
-import { debounce, normalizeTitle } from './utils.js'
-import { buildSkeletonCard } from './ui.js'
-import { dom, onOpenAnime, onOpenDetail, onShowView } from './context.js'
+import { normalizeTitle } from './utils.js'
+import { showCardSkeletons } from './ui.js'
+import { dom, actions } from './context.js'
 import { buildResultCard } from './components.js'
 import { createSearchVirtualScroller, type VirtualScroller } from '../virtualScroller.js'
-import type { ViewName } from '../types.js'
-import { getLastPlayerSrc } from '../router.js'
 import { restorePlayerFrame } from '../player.js'
 import { openCategory } from './category.js'
-import type { TmdbMedia, TmdbSearchResponse, NormalizedAnime } from '../types.js'
+import type { ViewName, TmdbMedia, TmdbSearchResponse, NormalizedAnime } from '../types.js'
 
 type SearchItem = TmdbMedia | NormalizedAnime
 let searchVersion = 0
@@ -25,6 +23,7 @@ let searchScroller: VirtualScroller<SearchItem> | null = null
 
 function invalidateSearch(): void {
   searchVersion++
+  failures.clear()
   searchScroller?.destroy()
   searchScroller = null
   searchItems = []
@@ -36,21 +35,17 @@ function invalidateSearch(): void {
   dom.loadMore?.classList.add(CLASSES.HIDDEN)
 }
 
-// ═══════════════════════════════════════
-// SEARCH DEDUPLICATION
-// ═══════════════════════════════════════
-
 // Track the view that was active before search started
 let previousViewBeforeSearch: ViewName | null = null
 let previousScrollPosBeforeSearch = 0
-let pendingInput = 0
+let pendingInput: number | undefined
 
 // A new selection replaces the detail/episode state we could previously return to.
 export function leaveSearch(openingTitle: boolean): void {
-  pendingInput++
-  if (dom.searchInput && dom.searchInput.value.trim() !== state.searchQuery) {
+  window.clearTimeout(pendingInput)
+  if (dom.searchInput.value.trim() !== state.searchQuery) {
     dom.searchInput.value = state.searchQuery
-    dom.clearBtn?.classList.toggle('visible', !!state.searchQuery)
+    dom.clearBtn.classList.toggle('visible', !!state.searchQuery)
   }
   if (openingTitle && previousViewBeforeSearch && ['detail', 'episodes', 'player'].includes(previousViewBeforeSearch)) {
     previousViewBeforeSearch = 'home'
@@ -62,39 +57,63 @@ export function getIsSearchTrackingActive(): boolean {
   return previousViewBeforeSearch !== null
 }
 
-function deduplicateSearchResults(
-  tmdbItems: TmdbMedia[],
-  animeItems: NormalizedAnime[]
-): SearchItem[] {
-  const seen = new Map<string, SearchItem>()
-  const seenTitles = new Set<string>()
+type Source = 'TMDB' | 'AniList'
+let failures = new Set<Source>()
 
-  // 1. Process TMDB items: allow multiple IDs for the same title
-  for (const item of tmdbItems) {
-    const titleKey = normalizeTitle(item.title || item.name || '')
-    if (!titleKey) continue
+function rank(item: SearchItem, query: string): number {
+  const title = normalizeTitle(item.title || ('name' in item && item.name) || '')
+  return title === query ? 0 : title.startsWith(query) ? 1 : title.includes(query) ? 2 : 3
+}
 
-    // Key includes ID to allow different versions (remakes, etc.)
-    const uniqueKey = `${item.media_type}_${item.id}`
-    seen.set(uniqueKey, item)
-    seenTitles.add(titleKey)
+function filterInputs() {
+  return [document.querySelector<HTMLSelectElement>('#format'), document.querySelector<HTMLInputElement>('#year')] as const
+}
+
+export function searchRoute(): string {
+  const [format, year] = filterInputs()
+  const params = new URLSearchParams()
+  if (format?.value) params.set('format', format.value)
+  if (year?.value) params.set('year', year.value)
+  return '#/search/' + encodeURIComponent(state.searchQuery) + (params.size ? '?' + params : '')
+}
+
+export function restoreFilters(hash = ''): void {
+  const params = new URLSearchParams(hash.split('?')[1])
+  const [format, year] = filterInputs()
+  const previous = searchRoute()
+  if (format) format.value = params.get('format') || ''
+  if (year) year.value = (params.get('year') || '').replace(/[^0-9]/g, '').slice(0,4)
+  if (searchItems.length && previous !== searchRoute()) renderResults(searchItems)
+}
+
+function renderResults(all: SearchItem[]): void {
+  const [format, year] = filterInputs()
+  const focused = document.activeElement
+  const card = focused?.closest<HTMLElement>('[data-media-type]')
+  const items = all.filter(item => {
+    const date = 'year' in item ? item.year : 'release_date' in item ? item.release_date : 'first_air_date' in item ? item.first_air_date : ''
+    return (!format?.value || item.media_type === format.value) && (!year?.value || String(date || '').startsWith(year.value))
+  })
+  const hint = document.querySelector('#filters span')
+  if (hint) hint.textContent = format?.value || year?.value ? items.length + ' of ' + all.length + ' loaded titles' : 'Filters apply to loaded titles'
+  if (!items.length && all.length) {
+    searchScroller?.destroy()
+    searchScroller = null
+    showSearchMessage('No matches in loaded titles. Clear filters or load more.')
+    return
   }
-
-  // 2. Process Anime items: deduplicate against existing titles
-  for (const item of animeItems) {
-    const titleKey = normalizeTitle(item.title || '')
-    if (!titleKey) continue
-
-    // If we haven't seen this title in TMDB, add it
-    // We also use a unique key for anime to allow different versions if they appear alone
-    if (!seenTitles.has(titleKey)) {
-      const uniqueKey = `anime_${item.id}`
-      seen.set(uniqueKey, item)
-      seenTitles.add(titleKey)
-    }
+  searchScroller?.destroy()
+  searchScroller = null
+  if (items.length > 60) {
+    searchScroller = createSearchVirtualScroller(dom.resultsGrid, items, buildResultCard)
+  } else {
+    dom.resultsGrid.replaceChildren(...items.map(item => buildResultCard(item)))
   }
-
-  return Array.from(seen.values())
+  if (card && !card.isConnected) {
+    const replacement = Array.from(dom.resultsGrid.querySelectorAll<HTMLElement>('[data-id]')).find(el =>
+      el.dataset.id === card.dataset.id && el.dataset.mediaType === card.dataset.mediaType)
+    replacement?.querySelector<HTMLElement>(focused?.matches('button') ? 'button' : 'a')?.focus({ preventScroll: true })
+  }
 }
 
 export function searchFor(q: string): void {
@@ -103,32 +122,57 @@ export function searchFor(q: string): void {
     previousScrollPosBeforeSearch = window.scrollY
     if (previousViewBeforeSearch === 'player') state._playerSrcBeforeSearch = dom.playerFrame?.src || ''
   }
-  dom.searchInput!.value = q
-  dom.clearBtn?.classList.add('visible')
+  if (dom.searchInput.value.trim() !== q) dom.searchInput.value = q
+  dom.clearBtn.classList.add('visible')
   void doSearch(q)
 }
 
 export function setupSearch(): void {
-  const handleInput = debounce((q: string, id: number) => {
-    if (id === pendingInput && q === dom.searchInput?.value.trim()) searchFor(q)
-  }, SEARCH_DEBOUNCE_MS)
-
-  dom.searchInput?.addEventListener('input', () => {
-    const q = dom.searchInput!.value.trim()
+  function applyFilters() {
+    history.replaceState(history.state, '', searchRoute())
+    if (searchItems.length) renderResults(searchItems)
+  }
+  for (const input of filterInputs()) input?.addEventListener('input', applyFilters)
+  document.getElementById('resetFilters')?.addEventListener('click', () => {
+    restoreFilters()
+    applyFilters()
+  })
+  const placeholder = () => {
+    dom.searchInput.placeholder = innerWidth < 540 ? 'Search titles' : 'Search movies, series and anime'
+  }
+  placeholder()
+  window.addEventListener('resize', placeholder)
+  let composing = false
+  dom.searchInput.addEventListener('compositionstart', () => { composing = true; window.clearTimeout(pendingInput) })
+  dom.searchInput.addEventListener('compositionend', () => {
+    composing = false
+    dom.searchInput.dispatchEvent(new Event('input'))
+  })
+  dom.searchInput.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || composing || event.isComposing) return
+    event.preventDefault()
+    window.clearTimeout(pendingInput)
+    const query = dom.searchInput.value.trim()
+    if (query && query !== state.searchQuery) searchFor(query)
+  })
+  dom.searchInput.addEventListener('input', () => {
+    if (composing) return
+    const q = dom.searchInput.value.trim()
     if (!q) {
       cancelSearch()
       return
     }
-    dom.clearBtn?.classList.add('visible')
-    handleInput(q, ++pendingInput)
+    dom.clearBtn.classList.add('visible')
+    window.clearTimeout(pendingInput)
+    pendingInput = window.setTimeout(() => {
+      if (q === dom.searchInput.value.trim()) searchFor(q)
+    }, SEARCH_DEBOUNCE_MS)
   })
 
-  dom.clearBtn?.addEventListener('click', () => {
-    cancelSearch(true)
-  })
+  dom.clearBtn.addEventListener('click', () => cancelSearch(true))
 
-  dom.loadMoreBtn?.addEventListener('click', () => {
-    if (!searchBusy && state.searchQuery === dom.searchInput?.value.trim()) void doSearch(state.searchQuery, state.searchPage + 1, true)
+  dom.loadMoreBtn.addEventListener('click', () => {
+    if (!searchBusy && state.searchQuery === dom.searchInput.value.trim()) void doSearch(state.searchQuery, state.searchPage + 1, true)
   })
 }
 
@@ -140,7 +184,7 @@ export function cancelSearch(refocusInput = false): void {
   // Like deleting the query with the keyboard, clearing from Home lets you type again.
   // Leave other views' existing return and focus restoration alone.
   if (refocusInput && (!showingResults || !previous || previous === 'home')) {
-    dom.searchInput?.focus({ preventScroll: true })
+    dom.searchInput.focus({ preventScroll: true })
   }
   if (!showingResults || !previous) return
   if (previous === 'category' && state.currentCategoryId) {
@@ -148,128 +192,136 @@ export function cancelSearch(refocusInput = false): void {
     return
   }
   if (previous === 'detail' && dom.detailContent?.getAttribute('aria-busy') === 'true') {
-    if (state.currentAnimeId) onOpenAnime(state.currentAnimeId)
-    else if (state.currentSerieType && state.currentSerieId) onOpenDetail(state.currentSerieId, state.currentSerieType)
+    if (state.currentAnimeId) actions.onOpenAnime(state.currentAnimeId)
+    else if (state.currentSerieType && state.currentSerieId) actions.onOpenDetail(state.currentSerieId, state.currentSerieType)
     return
   }
-  void Promise.resolve(onShowView(previous)).then(() => {
+  void Promise.resolve(actions.onShowView(previous)).then(() => {
     if (!document.getElementById(`${previous}View`)?.classList.contains('active')) return
     window.scrollTo({ top, behavior: 'instant' })
-    const src = state._playerSrcBeforeSearch || getLastPlayerSrc()
+    const src = state._playerSrcBeforeSearch || state.watchlistPlayerSrc
     if (previous === 'player' && src && dom.playerFrame) restorePlayerFrame(src)
   })
 }
 
 export function resetSearchSession(): void {
-  pendingInput++
+  window.clearTimeout(pendingInput)
   invalidateSearch()
   previousViewBeforeSearch = null
   previousScrollPosBeforeSearch = 0
   state.searchQuery = ''
-  dom.searchInput!.value = ''
-  dom.clearBtn?.classList.remove('visible')
+  restoreFilters()
+  dom.searchInput.value = ''
+  dom.clearBtn.classList.remove('visible')
   dom.searchResults?.classList.add(CLASSES.HIDDEN)
   dom.homeRows?.classList.remove(CLASSES.HIDDEN)
   dom.hero?.classList.remove(CLASSES.HIDDEN)
-  dom.resultsGrid!.replaceChildren()
+  dom.resultsGrid.replaceChildren()
 }
 
 export async function doSearch(query: string, page: number = 1, append: boolean = false): Promise<void> {
   if (append && (searchBusy || query !== state.searchQuery)) return
   if (!append) invalidateSearch()
   const version = searchVersion
-  dom.resultsGrid!.setAttribute('aria-busy', 'true')
+  dom.resultsGrid.setAttribute('aria-busy', 'true')
   searchBusy = true
-  if (dom.loadMoreBtn) (dom.loadMoreBtn as HTMLButtonElement).disabled = true
+  dom.loadMoreBtn.disabled = true
   if (!append) {
     state.searchQuery = query
-    onShowView('home')
-    dom.resultsTitle!.textContent = `“${query}”`
-    dom.resultsCount!.textContent = 'Searching…'
-    dom.loadMoreBtn!.textContent = 'Load more'
-    dom.resultsGrid!.replaceChildren()
-    for (let i = 0; i < SKELETON_COUNT_SEARCH; i++) {
-      dom.resultsGrid!.appendChild(buildSkeletonCard())
-    }
+    actions.onShowView('home')
+    dom.resultsTitle.textContent = `“${query}”`
+    dom.resultsCount.textContent = 'Searching…'
+    const hint = document.querySelector('#filters span')
+    if (hint) hint.textContent = 'Filters apply to loaded titles'
+    dom.loadMoreBtn.textContent = 'Load more'
+    dom.loadMoreBtn.removeAttribute('aria-label')
+    showCardSkeletons(dom.resultsGrid, SKELETON_COUNT_SEARCH)
     dom.searchResults?.classList.remove(CLASSES.HIDDEN)
     dom.homeRows?.classList.add(CLASSES.HIDDEN)
     dom.hero?.classList.add(CLASSES.HIDDEN)
   }
 
+  const retry = append ? failures : new Set<Source>()
+  const failed = new Set<Source>()
+  const batch: SearchItem[] = []
+  let succeeded = false
+  const wanted = (name: Source) => !retry.size || retry.has(name)
+  async function collect(name: Source, load: () => Promise<SearchItem[]>) {
+    try {
+      const items = await load()
+      if (version !== searchVersion) return
+      succeeded = true
+      if (!batch.length && !searchItems.length && items.length) {
+        renderResults(items)
+        dom.resultsCount.textContent = 'Searching other sources…'
+      }
+      batch.push(...items)
+    } catch { failed.add(name) }
+  }
   try {
-    const [tmdbResult, animeResult] = await Promise.allSettled([
-      tmdbHasMore ? tmdb<TmdbSearchResponse>('/search/multi', { query, page: tmdbPage + 1, include_adult: false }) : Promise.resolve(null),
-      animeHasMore ? searchAnimeFromAnilist(query, animePage + 1) : Promise.resolve(null),
+    await Promise.all([
+      tmdbHasMore && wanted('TMDB') && collect('TMDB', async () => {
+        const data = await tmdb<TmdbSearchResponse>('/search/multi', { query, page: tmdbPage + 1, include_adult: false })
+        if (version !== searchVersion) return []
+        tmdbHasMore = ++tmdbPage < data.total_pages
+        return data.results.filter((r): r is TmdbMedia => r.media_type !== 'person' && !!(r.title || r.name))
+      }),
+      animeHasMore && wanted('AniList') && collect('AniList', async () => {
+        const data = await searchAnimeFromAnilist(query, animePage + 1)
+        if (version !== searchVersion) return []
+        animePage++
+        animeHasMore = data.hasNextPage
+        return data.results
+      }),
     ])
     if (version !== searchVersion) return
-
-    let tmdbItems: TmdbMedia[] = []
-    let animeItems: NormalizedAnime[] = []
-
-    if (tmdbResult.status === 'fulfilled' && tmdbResult.value) {
-      const data = tmdbResult.value
-      tmdbItems = data.results.filter((r): r is TmdbMedia => r.media_type !== 'person' && !!(r.poster_path || r.backdrop_path))
-      tmdbPage++
-      tmdbHasMore = tmdbPage < data.total_pages
+    failures = failed
+    if (!succeeded && failed.size) return showSearchError()
+    const movies = new Set([...searchItems, ...batch].filter(i => i.media_type === 'movie').map(i => i.id))
+    const mapping = movies.size && batch.some(i => i.media_type === 'anime') ? await import('../animeMapping.js').catch(() => null) : null
+    if (version !== searchVersion) return
+    const key = (i: SearchItem) => i.media_type + ':' + i.id
+    const seen = new Set(searchItems.map(key))
+    const term = normalizeTitle(query)
+    for (const item of batch.sort((a,b) => rank(a, term) - rank(b, term))) {
+      if (seen.has(key(item))) continue
+      if (item.media_type === 'anime' && movies.has(mapping?.mappedMovie(item.id) ?? -1)) continue
+      seen.add(key(item))
+      searchItems.push(item)
     }
-
-    if (animeResult.status === 'fulfilled' && animeResult.value) {
-      animeItems = animeResult.value.results
-      animePage++
-      animeHasMore = animeResult.value.hasNextPage
-    }
-
-    const failed = tmdbResult.status === 'rejected' || animeResult.status === 'rejected'
-    const succeeded = tmdbResult.status === 'fulfilled' && !!tmdbResult.value || animeResult.status === 'fulfilled' && !!animeResult.value
-    if (failed && !succeeded) {
-      showSearchError()
-      return
-    }
-
-    searchItems = deduplicateSearchResults(
-      [...searchItems.filter((i): i is TmdbMedia => i.media_type !== 'anime'), ...tmdbItems],
-      [...searchItems.filter((i): i is NormalizedAnime => i.media_type === 'anime'), ...animeItems]
-    )
     state.searchPage = page
     const count = searchItems.length
-    const incomplete = failed && count === 0
-    dom.resultsCount!.textContent = incomplete
-      ? 'Search incomplete'
-      : `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${failed ? ' · Some sources are unavailable' : ''}`
-    searchScroller?.destroy()
-    searchScroller = null
-    if (searchItems.length > 60) {
-      searchScroller = createSearchVirtualScroller(dom.resultsGrid!, searchItems, buildResultCard)
-    } else {
-      dom.resultsGrid!.replaceChildren(...searchItems.map(item => buildResultCard(item)))
-    }
-    if (!count) {
-      showSearchMessage(incomplete
-        ? 'No results from available sources. Try again to check the rest.'
-        : 'No results found. Try a different title.')
-    }
-    dom.loadMoreBtn!.textContent = incomplete ? 'Try again' : 'Load more'
-    dom.loadMore?.classList.toggle(CLASSES.HIDDEN, !tmdbHasMore && !animeHasMore)
-
+    const incomplete = failed.size > 0 && !count
+    const more = tmdbHasMore || animeHasMore
+    dom.resultsCount.textContent = incomplete ? 'Search incomplete' :
+      `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${more ? ' loaded' : ''}${failed.size ? ' · Missing ' + [...failed].join(', ') : ''}`
+    renderResults(searchItems)
+    if (!count) showSearchMessage(incomplete
+      ? [...failed].join(', ') + ' unavailable. Try again to check the rest.'
+      : more ? 'No matches on this page. Load more to continue.' : 'No results found. Try a different title.')
+    dom.loadMoreBtn.textContent = failed.size ? 'Try again' : 'Load more'
+    dom.loadMoreBtn.setAttribute('aria-label', failed.size ? 'Try again · ' + [...failed].join(', ') : 'Load more')
+    dom.loadMore?.classList.toggle(CLASSES.HIDDEN, !more && !failed.size)
   } catch {
     if (version === searchVersion) showSearchError()
   } finally {
     if (version === searchVersion) {
-      dom.resultsGrid!.setAttribute('aria-busy', 'false')
+      dom.resultsGrid.setAttribute('aria-busy', 'false')
       searchBusy = false
-      if (dom.loadMoreBtn) (dom.loadMoreBtn as HTMLButtonElement).disabled = false
+      dom.loadMoreBtn.disabled = false
     }
   }
 }
 
 function showSearchError(): void {
   if (searchItems.length) {
-    dom.resultsCount!.textContent = 'Could not load more results. Try again.'
+    dom.resultsCount.textContent = 'Could not load more results. Try again.'
   } else {
-    dom.resultsCount!.textContent = 'Search unavailable'
+    dom.resultsCount.textContent = 'Search unavailable'
     showSearchMessage('Could not load results. Please try again.')
   }
-  dom.loadMoreBtn!.textContent = 'Try again'
+  dom.loadMoreBtn.textContent = 'Try again'
+  dom.loadMoreBtn.removeAttribute('aria-label')
   dom.loadMore?.classList.remove(CLASSES.HIDDEN)
 }
 
@@ -277,5 +329,12 @@ function showSearchMessage(text: string): void {
   const message = document.createElement('p')
   message.className = 'empty'
   message.textContent = text
-  dom.resultsGrid!.replaceChildren(message)
+  dom.resultsGrid.replaceChildren(message)
+  if (!searchItems.length && !tmdbHasMore && !animeHasMore) {
+    const explore = document.createElement('button')
+    explore.className = 'glass'
+    explore.textContent = 'Explore trending titles'
+    explore.onclick = () => { resetSearchSession(); void openCategory('trending') }
+    message.append(explore)
+  }
 }

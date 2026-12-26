@@ -96,7 +96,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .search-pill input { min-width: 0; flex: 1; height: 100%; font-size: 13px; color: var(--text); outline: none }
 .search-pill input::placeholder { opacity: 1; color: var(--muted) }
 .search-pill input::-webkit-search-cancel-button { display: none }
-.clear-btn { width: 30px; height: 30px; border-radius: 50%; opacity: 0; visibility: hidden }
+.clear-btn { width: 44px; height: 44px; flex: none; border-radius: 50%; opacity: 0; visibility: hidden }
 .clear-btn.visible { opacity: 1; visibility: visible }
 .header-tools { gap: 8px; font-size: 13px }
 .header-tools button { border-radius: 24px; height: 40px; padding: 0 12px }
@@ -113,7 +113,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   --star: #f7ce6e;
   --glass: #09071a99;
   position: relative; isolation: isolate; display: grid; align-items: center;
-  min-height: clamp(264px, 30vw, 446px); color: #f8f8ff;
+  min-height: clamp(264px, min(30vw, 42svh), 440px); touch-action: pan-y pinch-zoom; color: #f8f8ff;
 }
 .hero-art { position: absolute; inset: calc(-1 * var(--bar)) 0 0; z-index: -1; overflow: hidden; background: #06050d }
 .hero-art img {
@@ -128,17 +128,18 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 }
 .hero-art::after {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(to top, var(--bg), transparent 23%),
-    radial-gradient(ellipse at 20% 63%, #24185540, transparent 42%),
-    linear-gradient(90deg, #06050e 0%, #090719f7 23%, #0d0922c2 40%, #0a071d12 67%, transparent 93%);
+  background:
+    linear-gradient(to top, var(--bg), transparent 36px),
+    linear-gradient(to top, #090719 0%, #090719b5 28%, transparent 67%),
+    linear-gradient(90deg, #06050e 0%, #090719f7 24%, #0d0a23db 48%, transparent 87%);
 }
-[data-theme=light] .hero { --bg: #080617ed }
 .hero-copy { padding-block: 32px }
+.slide-count { font-variant-numeric: tabular-nums; white-space: nowrap }
 .eyebrow { display: flex; align-items: center; gap: 9px; font: 600 11px var(--display); color: var(--accent); letter-spacing: .21em; text-transform: uppercase }
 .eyebrow svg { width: 16px; height: 16px }
 .hero-title, .movie-title { letter-spacing: -.035em; margin: 10px 0 12px; line-height: 1.07 }
-.hero-title { max-width: min(55vw, 840px); font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #03020c99 }
-.hero-title.long { font-size: clamp(26px, 3.7vw, 56px) }
+.hero-title { min-height: 2.14em; display: grid; align-content: end; max-width: min(55vw, 840px); font-size: clamp(34px, 5.1vw, 76px); text-shadow: 0 2px 14px #03020c99 }
+.hero-title.long { font-size: clamp(22px, 3.32vw, 50px) }
 .hero-facts, .score, .result-meta { display: flex; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums }
 .hero-facts { gap: 10px; flex-wrap: wrap; font-size: clamp(13px, 1.08vw, 16px) }
 .hero-facts > span { display: inline-flex; align-items: center }
@@ -150,7 +151,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .score svg { width: 13px; height: 13px; color: var(--star) }
 .actions { gap: 12px; margin-top: 24px }
 .hero .actions { width: fit-content }
-.hero.unavailable { min-height: 200px }
 .hero-caption, .search-results, .movie-detail, .episodes-content[aria-busy=false], .empty { animation: enter .35s var(--ease) }
 
 /* Glass rim, diffuse inner reflection and a highlight that follows the pointer. */
@@ -258,16 +258,16 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .result-poster > svg, .movie-poster > svg { width: 28px; height: 28px; opacity: .55 }
 .card-open img { opacity: 0 }
 .card-open img.loaded { opacity: 1 }
-.result-info { height: var(--info-height); padding-top: 11px }
+.result-info { min-height: var(--info-height); padding-top: 11px }
 .result-title, .season-card > span, .cast-name {
   display: block; font-weight: 600; font-size: clamp(13px, 1.15vw, 15px);
   line-height: 1.32; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .season-card > span { margin-top: 10px }
-.result-meta { gap: 10px; font-size: 12px; margin-top: 5px; white-space: nowrap }
+.result-meta { gap: 3px 8px; font-size: 12px; margin-top: 5px; white-space: normal }
 .result-meta > svg { width: 13px; height: 13px; color: var(--accent) }
 .result-meta .score { color: var(--text) }
-.row-content .card-kind { display: none }
+@media (width > 680px) { .row-content .card-kind { display: none } }
 .fav-btn, .remove-btn {
   position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; border-radius: 50%;
   background: #090719cf; color: #fff; backdrop-filter: blur(10px); border: 1px solid #ffffff4a;
@@ -343,7 +343,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 #playerFrame { display: block; width: 100%; height: 100%; border: 0 }
 .player-footer { margin-top: 22px }
 .cinezo-active .player-wrap { box-shadow: 0 0 0 1px #9d91ec4d, 0 15px 46px var(--shadow) }
-.cinezo-active .source-selector { flex-wrap: wrap }
 .cinezo-active .select-glass { border-color: color-mix(in srgb, var(--accent) 50%, transparent) }
 .watch-progress {
   display: block; border: none; appearance: none; width: 100%; min-width: 0; height: 5px;
@@ -357,7 +356,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   background: #06050dc9; color: #b1a5ff; box-shadow: 0 1px 5px #06050d99;
 }
 .source-selector { gap: 12px; justify-content: center }
-.source-selector:has(#sourceStatus:not([hidden])) { flex-wrap: wrap }
 #sourceStatus { color: var(--muted); font-size: 13px }
 .select-glass { border: 1px solid var(--line); border-radius: 99px; background-color: var(--surface); padding: 10px 18px }
 .adblock-tip, .footer { text-align: center; font-size: 13px; color: var(--muted) }
@@ -369,7 +367,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 .toast-container { position: fixed; bottom: calc(var(--bottom) + 20px); left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - 32px); pointer-events: none }
 .toast { color: white; gap: 10px; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; border-radius: 22px; padding: 5px 6px 5px 15px; background: #111027f5; backdrop-filter: blur(14px); box-shadow: 0 4px 22px #03020b63, inset 0 0 0 1px #9990e84d; pointer-events: auto; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .25s var(--ease) }
 .toast-icon { color: var(--toast-accent) }
-.toast-close { width: 34px; height: 34px; border-radius: 50%; flex: none }
+.toast-close { width: 44px; height: 44px; border-radius: 50%; flex: none }
 .toast-close svg { width: 13px; height: 13px }
 .toast-enter { opacity: 1; transform: none }
 .skeleton { background: linear-gradient(110deg, var(--surface) 25%, var(--haze) 50%, var(--surface) 75%); background-size: 220% 100%; animation: shimmer 1.9s linear infinite }
@@ -407,8 +405,10 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .row-more:hover, .gh-link:hover { color: var(--text) }
   .card-open:hover img, .season-card:hover img, .episode-item:hover img { transform: scale(1.04) }
   .result-card:hover .result-poster::after, .season-card:hover .result-poster::after { box-shadow: inset 0 0 0 1.5px #a499f1ba }
+  @media not (any-pointer: coarse) {
   .result-card:not(:hover, :focus-within) :is(.fav-btn:not([aria-pressed=true]), .remove-btn) {
     opacity: 0; transform: translateY(-3px); pointer-events: none;
+  }
   }
   .fav-btn:hover, .remove-btn:hover, .episode-item:hover .ep-thumb svg { background-color: var(--violet); transform: scale(1.06) }
   .episode-item:hover { background-color: var(--surface) }
@@ -421,7 +421,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   :root { --cols: 5 }
   .cast-section .row-content { --cols: 6 }
   .logo { font-size: 13px; letter-spacing: .1em }
-  .result-meta { font-size: 11px; gap: 7px }
+  .result-meta { gap: 7px }
   .header-tools { gap: 4px }
 }
 @media (max-width: 820px) {
@@ -441,38 +441,30 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   :root { --bar: 58px; --bottom: calc(64px + env(safe-area-inset-bottom)); --row-gap: 16px; --info-height: 78px }
   .header-inner { gap: 12px }
   .logo { width: 36px; height: 44px }
-  .logo span, #favsBtn, .row-nav { display: none }
-  .search-pill { max-width: none; padding-inline: 12px 3px; gap: 6px }
+  .logo span, #favsBtn { display: none }
+  .search-pill { height: 44px; max-width: none; padding-inline: 12px 3px; gap: 6px }
   .search-pill input { font-size: 16px }
   .search-pill input::placeholder { font-size: 13px }
-  .hero { align-items: end; min-height: clamp(268px, 64vw, 315px) }
+  .hero { align-items: end }
   .hero-art img { width: 100%; mask-image: none; object-position: 34% center }
-  .hero-art::after {
-    background: linear-gradient(to top, var(--bg) 0%, #0d0a23ba 34%, transparent 76%),
-      linear-gradient(90deg, #080618d4, #0c09264a 55%, transparent);
-  }
-  .hero-copy { padding: 64px 0 23px }
   .eyebrow { font-size: 10px }
-  .hero-title { max-width: 100%; font-size: clamp(29px, 8vw, 40px); margin: 7px 0 9px }
-  .hero-title.long { font-size: clamp(22px, 6vw, 32px) }
+  .hero-title { max-width: 100%; margin: 7px 0 9px }
   .hero-facts { gap: 7px; font-size: 12px }
   .hero-facts > span + span::before { margin-right: 7px }
   .hero-facts > .score::before { margin-right: 3px }
   .actions { margin-top: 16px; gap: 9px }
   .actions .glass { height: 44px; padding: 0 14px; font-size: 13px; gap: 7px }
-  .hero-nav { bottom: 23px }
   .hero .save { min-width: 44px; padding: 0 }
   .hero .save span { display: none }
   .home-rows { padding-top: 10px }
   .row-header { gap: 10px; margin-bottom: 6px }
   .row-header h2 { font-size: 20px }
   .row-more { font-size: 12px }
-  .card-kind { display: none }
   .result-title, .season-card > span, .cast-name { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical }
   .result-poster { border-radius: 10px }
   .result-info { padding-top: 8px }
-  .result-meta { margin-top: 4px }
-  .fav-btn, .remove-btn { top: 5px; right: 5px; width: 32px; height: 32px }
+  .result-meta { margin-top: 4px; gap: 3px 6px }
+  .fav-btn, .remove-btn { top: 5px; right: 5px; width: 44px; height: 44px }
   .fav-btn svg, .remove-btn svg { width: 16px; height: 16px }
   .detail-header, .results-header { padding-block: 18px; gap: 14px; min-height: 76px }
   .detail-header .glass { font-size: 12px; padding-inline: 12px }
@@ -487,7 +479,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .movie-overview { font-size: 14px; line-height: 1.7; margin-top: 17px }
   .cast-section .row-content { --cols: 4 }
   .avatar { width: 90% }
-  .cast-role { font-size: 11px }
+  .cast-role { font-size: 12px }
   #episodesView .detail-header, #playerView .detail-header { flex-wrap: wrap; justify-content: space-between }
   #episodesTitle, #playerTitle { order: 1; width: 100% }
   .episode-item { padding: 9px; gap: 12px; border-radius: 12px }
@@ -501,7 +493,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
     backdrop-filter: blur(20px) saturate(145%); border-top: 1px solid var(--line);
   }
   .mobile-nav-inner { display: flex; height: 100% }
-  .mobile-nav-btn { flex: 1; font-size: 11px; gap: 4px; flex-direction: column; color: var(--muted) }
+  .mobile-nav-btn { flex: 1; font-size: 12px; gap: 4px; flex-direction: column; color: var(--muted) }
   .mobile-nav-btn.active { color: var(--accent) }
   .mobile-nav-btn.active svg { stroke-width: 2.3 }
 }
@@ -515,7 +507,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .actions .glass { padding-inline: 10px; gap: 5px }
   .header-inner { gap: 6px }
   .search-pill input::placeholder { font-size: 12px }
-  .hero-title { font-size: 27px }
   .cast-section .row-content { --cols: 3 }
   .movie-detail .save { min-width: 88px }
 }
@@ -526,18 +517,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 @media (forced-colors: active) {
   .glass, .search-pill, .episode-item, .fav-btn, .remove-btn { border: 1px solid ButtonText }
   .hero-art, .detail-art { display: none }
-}
-
-/* Home: keep feature controls in reach and leave room for the first shelf. */
-#homeView .hero {
-  min-height: clamp(264px, min(30vw, 42svh), 440px);
-}
-[data-theme=light] #homeView .hero { --bg: inherit }
-#homeView .hero-art::after {
-  background:
-    linear-gradient(to top, var(--bg), transparent 36px),
-    linear-gradient(to top, #090719 0%, #090719b5 28%, transparent 67%),
-    linear-gradient(90deg, #06050e 0%, #090719f7 24%, #0d0a23db 48%, transparent 87%);
 }
 
 .home-rows .home-row {
@@ -570,12 +549,12 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 10px;
   }
-  #homeView .hero-copy { display: contents }
+  #homeView .hero-copy { display: contents; padding: 64px 0 23px }
   #homeView .hero-copy > :is(.eyebrow, #heroInfo) { grid-column: 1 / -1 }
   #homeView .hero-copy > .eyebrow { grid-row: 1 }
   #homeView #heroInfo { grid-row: 2 }
   #homeView .hero-title { font-size: clamp(1.6875rem, 8vw, 2.5rem) }
-  #homeView .hero-title.long { font-size: clamp(1.4375rem, 6.2vw, 2.125rem) }
+  #homeView .hero-title.long { font-size: clamp(18px, 5.3vw, 26px) }
   #homeView .hero-facts { font-size: .8125rem }
   #homeView .hero-art::after {
     background:
@@ -611,12 +590,10 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .home-rows .row-content {
     grid-auto-columns: max(6.25rem, calc((100% - 2 * var(--gap)) / 2.67));
   }
-  .home-rows .row-header { flex-wrap: wrap; row-gap: 3px }
+  .home-rows .row-header { row-gap: 3px }
   .home-rows .row-header h2 { font-size: 1.25rem }
   .home-rows .row-more { font-size: .75rem }
   .home-rows :is(.fav-btn, .remove-btn) {
-    width: 44px;
-    height: 44px;
     top: 2px;
     right: 2px;
     isolation: isolate;
@@ -647,3 +624,68 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 @media (forced-colors: active) {
   .home-rows :is(.fav-btn, .remove-btn) { border: 1px solid ButtonText }
 }
+
+.footer label { display: block; margin-bottom: 14px; cursor: pointer }
+.footer input { accent-color: var(--accent); appearance: auto }
+.row-header, .result-meta { flex-wrap: wrap }
+#homeView:has(.search-results:not(.hidden)) #skipFeature { display: none }
+#homeView:has(.hero.unavailable) #skipFeature { display: none }
+#homeView .hero .eyebrow { white-space: normal }
+#heroInfo { min-width: 0 }
+.results-grid .result-meta { row-gap: 3px }
+@media (max-width:680px) {
+  .row-nav:not(:focus-within) { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
+  .row-nav:focus-within { position: relative }
+}
+@media (max-width:425px) {
+  #homeView .hero-nav { grid-area: 1 / 2 / 2 / 3 }
+  #homeView #hero .hero-copy > .eyebrow {
+    grid-column: 1; flex-wrap: wrap; gap: 4px; align-self: center; letter-spacing: .13em;
+  }
+  .slide-count { flex-basis: 100%; padding-left: 20px; letter-spacing: .08em }
+  #homeView .hero .actions { grid-column: 1 / -1 }
+}
+
+/* Catalog controls */
+.tools, .tools label, .movie-detail .actions, .source-selector {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.tools { margin: 0 0 22px; gap: 12px 20px; color: var(--muted); font-size: .875rem }
+.tools input:not([type=checkbox]), .tools select {
+  padding: 0 14px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--text); height: 44px; border-radius: 22px; font-size: 1rem; max-width: 100%;
+}
+.tools label { max-width: 100%; min-height: 44px }
+.tools input[type=checkbox], .footer input { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--accent) }
+.tools input:is(#year,#episodeNumber) { width: 6.5rem }
+.tools .glass { font-size: .875rem; min-height: 44px }
+.tools span:last-child { font-size: .8125rem }
+#categoryCount, #listCount { color: var(--text); font-weight: 600 }
+#frameStatus, #switchReason, #sourceHint { text-align: center; font-size: .875rem; color: var(--muted); margin-bottom: 12px }
+#switchReason { color: var(--accent) }
+#serverSelect { max-width: 100% }
+.episode-item { width: 100% }
+.episode-row { min-width: 0 }
+.expand-description { color: var(--accent); min-height: 44px; font-size: .8125rem; padding: 0 14px }
+.ep-desc.expanded { display: block; overflow: visible; line-clamp: none; -webkit-line-clamp: unset }
+.episodes-content > .glass { grid-column: 1/-1; margin: auto }
+.cast-loading { height: clamp(145px, 15vw, 220px); border-radius: 18px }
+.cast-section .expanded-cast { grid-auto-flow: row; grid-template-columns: repeat(var(--cols), minmax(0,1fr)) }
+.season-card small { display: block; margin-top: 4px; color: var(--muted) }
+.toast button { min-height: 44px; flex-shrink: 0 }
+.toast button:not(.toast-close) { color: #d2ccff; max-width: 35% }
+.toast-message { min-width: 0 }
+#continueWatching .result-meta { row-gap: 3px }
+@media (any-pointer: coarse) {
+  .fav-btn, .remove-btn { width: 44px; height: 44px }
+}
+@media (max-width:680px) {
+  .tools { gap: 8px 12px }
+  .tools label { gap: 6px }
+  .results-grid .result-info { min-height: max(6rem, var(--info-height)) }
+  .results-header { flex-wrap: wrap }
+  .clear-btn:not(.visible) { display: none }
+}
+
+.retry-hero { margin: 20px var(--edge) }
+.hero.hidden + .retry-hero { display: none }

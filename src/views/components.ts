@@ -1,19 +1,20 @@
 import type { MediaItem, NormalizedAnime, TmdbMedia, TmdbEpisode, ContinueWatchingItem, AniListDetailResponse, MediaType } from '../types.js'
 import { CLASSES, IMG_BASE } from '../constants.js'
-import { getPlaybackPosition, removeFromContinueWatching, state } from '../state.js'
-import { escHtml, getPosterSize } from './utils.js'
+import { showToast } from '../toast.js'
+import { hideFromContinueWatching, getPlaybackPosition, removeFromContinueWatching, state } from '../state.js'
+import { escHtml } from './utils.js'
 import { bindSave, icon, navigateInPlace } from './ui.js'
-import { onOpenAnime, onOpenDetail, onOpenAnimeEpisode, onPlayEpisode } from './context.js'
+import { actions } from './context.js'
 
-function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media_type'>, meta: string, resume = false): HTMLElement {
+function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media_type'>, meta: string, resume = false, context = ''): HTMLElement {
   const { title, media_type: type, id, poster_path: path } = item
-  const poster = path?.startsWith('/') ? `${IMG_BASE}/${getPosterSize()}${path}` : path
+  const poster = path?.startsWith('/') ? `${IMG_BASE}/${window.innerWidth < 640 ? 'w185' : 'w342'}${path}` : path
   const card = document.createElement('article')
   card.className = CLASSES.RESULT_CARD
   card.dataset.id = String(id)
   card.dataset.mediaType = type
   card.innerHTML = `
-    <a class="card-open" href="#/${type}/${id}" aria-label="${resume ? 'Continue watching' : 'View'} ${escHtml(title)}">
+    <a class="card-open" href="#/${type}/${id}" aria-label="${resume ? 'Continue watching' : 'View'} ${escHtml(title + context)}">
       <div class="result-poster">
         ${icon('scan')}
         ${poster ? `<img src="${escHtml(poster)}" alt="" width="342" height="513" loading="lazy" decoding="async">` : ''}
@@ -25,6 +26,10 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
     </a>`
   const img = card.querySelector('img')
   if (img) {
+    if (path?.startsWith('/')) {
+      img.sizes = 'auto, (max-width: 540px) 31vw, (max-width: 820px) 23vw, (max-width: 1020px) 18vw, min(15vw, 240px)'
+      img.srcset = [185, 342, 500, 780].map(w => IMG_BASE + '/w' + w + path + ' ' + w + 'w').join(', ')
+    }
     const reveal = () => {
       if (img.naturalWidth) img.classList.add('loaded')
       else img.remove()
@@ -50,10 +55,10 @@ export function buildResultCard(item: MediaItem | NormalizedAnime | TmdbMedia, r
   const card = cardShell(media, `
     <span class="card-kind">${label}</span>
     ${year ? `<span>${escHtml(String(year))}</span>` : ''}
-    ${rating && rating !== '0.0' ? `<span class="score">${icon('star')}${escHtml(String(rating))}</span>` : ''}`)
+    ${rating && rating !== '0.0' ? `<span class="score">${icon('star')}${escHtml(String(rating))}</span>` : ''}`, false, ', ' + [label, year].filter(Boolean).join(', '))
   card.querySelector('a')!.onclick = event => navigateInPlace(event, () => {
-    if (type === 'anime') onOpenAnime(item.id)
-    else onOpenDetail(item.id, type)
+    if (type === 'anime') actions.onOpenAnime(item.id)
+    else actions.onOpenDetail(item.id, type)
   })
   if (!removable) {
     const save = document.createElement('button')
@@ -70,7 +75,9 @@ export function addRemoveButton(card: HTMLElement, label: string, remove: () => 
   button.setAttribute('aria-label', label)
   button.innerHTML = icon('cross')
   button.onclick = () => {
-    const next = card.nextElementSibling ?? card.previousElementSibling
+    const visible = Array.from(card.parentElement!.children).filter(el => !el.hasAttribute('hidden'))
+    const index = visible.indexOf(card)
+    const next = visible[index + 1] ?? visible[index - 1]
     const fallback = card.closest('#continueWatching') ? 'heroDetails' : 'backToHomeFavs'
     const target = next?.querySelector('a') ?? document.getElementById(fallback)
     const container = card.parentElement!
@@ -84,7 +91,8 @@ export function addRemoveButton(card: HTMLElement, label: string, remove: () => 
     }
     remove()
     if (card.isConnected) return
-    if (target?.isConnected) target.focus({ preventScroll: true })
+    if (target?.isConnected && target.getClientRects().length) target.focus()
+    else document.getElementById('mainContent')?.focus()
     for (const [sibling, from] of positions) {
       if (!sibling.isConnected) continue
       const to = sibling.getBoundingClientRect()
@@ -99,9 +107,21 @@ export function addRemoveButton(card: HTMLElement, label: string, remove: () => 
 
 export function buildContinueWatchingCard(item: ContinueWatchingItem): HTMLElement {
   const id = item.tmdbId || Number(item.id)
+  function resume(number: number) {
+    if (item.media_type === 'anime') {
+      state.pendingAnimeResume = { episode: number }
+      actions.onOpenAnime(id)
+    } else if (item.media_type === 'tv') {
+      actions.onOpenDetail(id, 'tv', { season: item.season ?? 1, episode: number, title: item.title })
+    } else {
+      actions.onOpenDetail(id, 'movie', true)
+    }
+  }
   const episode = item.media_type === 'anime' ? `Episode ${item.episode || 1}` :
-    item.media_type === 'tv' ? `S${item.season || 1} · E${item.episode || 1}` : 'Movie'
+    item.media_type === 'tv' ? `S${item.season ?? 1} · E${item.episode || 1}` : 'Movie'
   const card = cardShell({ ...item, id }, `${icon('play')}${episode}`, true)
+  card.querySelector('a')!.href += item.media_type === 'movie' ? '/play' :
+    (item.media_type === 'tv' ? '/season/' + (item.season ?? 1) : '') + '/episode/' + (item.episode ?? 1)
   const position = getPlaybackPosition(item)
   if (position) {
     const bar = document.createElement('progress')
@@ -111,50 +131,72 @@ export function buildContinueWatchingCard(item: ContinueWatchingItem): HTMLEleme
     bar.setAttribute('aria-label', 'Playback progress')
     card.querySelector('.result-poster')!.append(bar)
     const label = position.completed ? 'Watched' : `${Math.floor(position.progress)}%`
-    card.querySelector('.result-meta')!.append(` · ${label}`)
-    card.querySelector('a')!.setAttribute('aria-label', `Continue watching ${item.title}, ${episode}, ${label}`)
-  }
-  addRemoveButton(card, `Remove ${item.title} from Continue Watching`, () => removeFromContinueWatching(item.id))
-  card.querySelector('a')!.onclick = event => navigateInPlace(event, () => {
-    if (item.media_type === 'anime') {
-      state.pendingAnimeResume = { episode: item.episode || 1 }
-      onOpenAnime(id)
-    } else if (item.media_type === 'tv') {
-      onOpenDetail(id, 'tv', { season: item.season || 1, episode: item.episode || 1, title: item.title })
-    } else {
-      onOpenDetail(id, 'movie')
+    const remaining = Math.ceil((position.duration - position.currentTime) / 60)
+    card.querySelector('.result-meta')!.append(' · ' + label + (position.completed ? '' : ' · ' + remaining + ' min left'))
+    if (position.completed && item.nextSeason && Number.isSafeInteger(item.nextSeason)) {
+      const season = document.createElement('a')
+      season.className = 'row-more'
+      season.href = '#/tv/' + id + '/season/' + item.nextSeason
+      season.textContent = 'Season ' + item.nextSeason
+      card.append(season)
+    } else if (position.completed && item.nextEpisode && Number.isSafeInteger(item.nextEpisode)) {
+      const next = document.createElement('button')
+      next.className = 'row-more'
+      next.textContent = 'Next · E' + item.nextEpisode
+      next.onclick = () => resume(item.nextEpisode!)
+      card.append(next)
     }
+    const action = position.completed ? 'Replay' : 'Continue watching'
+    card.querySelector('a')!.setAttribute('aria-label', `${action} ${item.title}, ${episode}, ${label}`)
+  }
+  addRemoveButton(card, 'Hide ' + item.title + ' from Continue Watching', () => {
+    if (!hideFromContinueWatching(item.id)) {
+      showToast('Could not hide title. Check browser storage.', 'error')
+      return
+    }
+    const toast = showToast('Hidden. Progress kept.', 'info', 10000)
+    const erase = document.createElement('button')
+    erase.textContent = 'Delete progress'
+    erase.onclick = () => {
+      if (!window.confirm('Delete all saved progress for “' + item.title + '”?')) return
+      if (!removeFromContinueWatching(item.id)) showToast('Could not delete progress.', 'error')
+      else toast.querySelector<HTMLButtonElement>('.toast-close')?.click()
+    }
+    toast.querySelector('.toast-close')?.before(erase)
   })
+  card.querySelector('a')!.onclick = event => navigateInPlace(event, () => resume(item.episode || 1))
   return card
 }
 
 function episodeButton(number: number, name: string, image: string | null, subtitle: string, description: string): HTMLButtonElement {
   const item = document.createElement('button')
   item.className = CLASSES.EPISODE_ITEM
-  item.setAttribute('aria-label', `Play episode ${number}: ${name}`)
+  item.dataset.episode = String(number)
+  item.setAttribute('aria-label', 'Play episode ' + number + (name === 'Episode ' + number ? '' : ': ' + name))
+  item.setAttribute('aria-describedby', 'meta-' + number + (description ? ' desc-' + number : ''))
   item.innerHTML = `
     <span class="ep-thumb">
       ${image ? `<img src="${escHtml(image)}" alt="" width="300" height="169" loading="lazy">` : ''}
       ${icon('play')}
     </span>
     <span class="ep-body">
-      <span class="ep-num">${escHtml(subtitle)}</span>
+      <span class="ep-num" id="meta-${number}">${escHtml(subtitle)}</span>
       <span class="ep-name">${escHtml(name)}</span>
-      ${description ? `<span class="ep-desc">${escHtml(description)}</span>` : ''}
+      ${description ? `<span class="ep-desc" id="desc-${number}">${escHtml(description)}</span>` : ''}
     </span>`
   return item
 }
 
-export function buildEpisodeItem(ep: TmdbEpisode, idx: number): HTMLElement {
+export function buildEpisodeItem(ep: TmdbEpisode, idx: number): HTMLButtonElement {
   const thumb = ep.still_path ? `${IMG_BASE}/w300${ep.still_path}` : null
   const item = episodeButton(ep.episode_number, ep.name || 'Untitled', thumb,
     `E${ep.episode_number}${ep.runtime ? ` · ${ep.runtime} min` : ''}`, ep.overview)
-  item.onclick = () => onPlayEpisode(idx, state._currentTitle ?? '')
+  item.onclick = () => actions.onPlayEpisode(idx, state._currentTitle ?? '')
   return item
 }
 
-export function buildAnimeEpisodeItem(ep: { number: number; name: string }, idx: number, data: AniListDetailResponse): HTMLElement {
-  const item = episodeButton(ep.number, ep.name, data.banner_path ?? data.posterUrl, data.format || 'Anime', '')
-  item.onclick = () => onOpenAnimeEpisode(idx, data.title)
+export function buildAnimeEpisodeItem(ep: { number: number; name: string }, idx: number, data: AniListDetailResponse): HTMLButtonElement {
+  const item = episodeButton(ep.number, ep.name, data.banner_path ?? data.poster_path, data.format || 'Anime', '')
+  item.onclick = () => actions.onOpenAnimeEpisode(idx, data.title)
   return item
 }

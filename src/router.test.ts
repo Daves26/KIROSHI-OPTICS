@@ -4,6 +4,21 @@ import { state } from './state.js'
 import type { ViewName, ViewRefs } from './types.js'
 
 describe('hash routing', () => {
+  it('distinguishes a movie player, anime lists, episodes and specials', () => {
+    expect(parseRoute('#/movie/9/play')).toEqual({ kind: 'detail', type: 'movie', id: 9, play: true })
+    expect(parseRoute('#/anime/9/episodes')).toEqual({ kind: 'anime', id: 9, episodes: true })
+    expect(parseRoute('#/anime/9/episode/72')).toEqual({ kind: 'anime', id: 9, episode: 72 })
+    expect(parseRoute('#/tv/6/season/0/episode/7')).toEqual({ kind: 'detail', type: 'tv', id: 6, season: 0, episode: 7 })
+    expect(parseRoute('#/tv/6/season/1/episode/0')).toEqual({ kind: 'invalid' })
+    expect(parseRoute('#/search/What%3F?format=tv&year=2020')).toEqual({ kind: 'search', query: 'What?' })
+  })
+
+  it('uses the actual episode number in player links', () => {
+    const anime = { ...state, currentAnimeId: 9, currentAnimeEpIndex: 0, currentAnimeEpisodes: [{ number: 72, name: 'Title' }] }
+    expect(routeForView('player', anime)).toBe('#/anime/9/episode/72')
+    expect(routeForView('episodes', anime)).toBe('#/anime/9/episodes')
+  })
+
   it('accepts complete known routes and rejects suffixes', () => {
     expect(parseRoute('#/tv/42/season/2')).toEqual({ kind: 'detail', type: 'tv', id: 42, season: 2 })
     expect(parseRoute('#/anime/10')).toEqual({ kind: 'anime', id: 10 })

@@ -1,16 +1,21 @@
 import { CATEGORIES, fetchCategoryPage, type Category } from '../categories.js'
 import { ROW_OBSERVER_MARGIN, SKELETON_COUNT_HOME } from '../constants.js'
 import { getContinueWatching } from '../state.js'
-import { dom, onOpenCategory } from './context.js'
+import { dom, actions } from './context.js'
 import { buildContinueWatchingCard, buildResultCard } from './components.js'
-import { buildSkeletonCard, icon, navigateInPlace } from './ui.js'
+import { showCardSkeletons, icon, navigateInPlace } from './ui.js'
 import { initHero } from './hero.js'
 
 const firstRows = ['popular-movies', 'trending', 'top-series', 'trending-anime']
 
 export function loadHomeRows(): void {
-  const home = dom.homeRows!
-  initHero(dom.hero!)
+  const home = dom.homeRows
+  initHero(dom.hero)
+  const skip = document.getElementById('skipFeature')
+  if (skip) skip.onclick = () => {
+    const first = home.querySelector<HTMLElement>('.card-open') ?? home.querySelector<HTMLElement>('h2')
+    first?.focus()
+  }
   const pending = new WeakMap<Element, () => void>()
   const observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
@@ -41,7 +46,7 @@ function priority(id: string): number {
 }
 
 export function refreshContinueWatchingRow(): void {
-  const home = dom.homeRows!
+  const home = dom.homeRows
   const items = getContinueWatching()
   let row = home.querySelector<HTMLElement>('#continueWatching')
   if (!items.length) {
@@ -69,12 +74,15 @@ export function refreshContinueWatchingRow(): void {
 }
 
 async function loadShelf(category: Category, shelf: HTMLElement): Promise<void> {
-  shelf.replaceChildren(...Array.from({ length: SKELETON_COUNT_HOME }, buildSkeletonCard))
+  showCardSkeletons(shelf, SKELETON_COUNT_HOME)
   shelf.setAttribute('aria-busy', 'true')
   try {
-    const { items } = await fetchCategoryPage(category, 1)
+    const { items, hasMore } = await fetchCategoryPage(category, 1)
     shelf.replaceChildren(...items.map(item => buildResultCard(item)))
-    if (!items.length) shelf.innerHTML = '<p class="empty">No titles found.</p>'
+    if (!items.length) {
+      shelf.innerHTML = '<p class="empty">No titles found. <button class="glass">Explore more</button></p>'
+      shelf.querySelector('button')!.onclick = () => actions.onOpenCategory(hasMore ? category.id : category.id === 'trending' ? 'popular-movies' : 'trending')
+    }
   } catch {
     shelf.innerHTML = '<div class="empty">Could not load these titles. <button class="glass">Try again</button></div>'
     shelf.querySelector('button')!.onclick = () => loadShelf(category, shelf)
@@ -93,19 +101,30 @@ function updatePager(shelf: HTMLElement): void {
 }
 
 // One responsive row for the home page, seasons, cast and related titles.
+let shelfId = 0
 export function buildShelf(section: HTMLElement, title: string, categoryId?: string): HTMLElement {
   const header = document.createElement('div')
   header.className = 'row-header'
   const heading = document.createElement('h2')
   heading.textContent = title
+  heading.tabIndex = -1
   header.append(heading)
+  const skip = document.createElement('button')
+  skip.className = 'skip-link'
+  skip.textContent = 'Skip ' + title
+  skip.onclick = () => {
+    const headings = Array.from(document.querySelectorAll<HTMLElement>('.view.active h2')).filter(h => h.getClientRects().length)
+    const target = headings[headings.indexOf(heading) + 1] ?? document.querySelector<HTMLElement>('.footer input')
+    target?.focus()
+  }
+  header.append(skip)
   if (categoryId) {
     const more = document.createElement('a')
     more.className = 'row-more'
     more.href = `#/category/${categoryId}`
     more.setAttribute('aria-label', `View more ${title}`)
     more.innerHTML = `View more ${icon('forward')}`
-    more.onclick = event => navigateInPlace(event, () => onOpenCategory(categoryId))
+    more.onclick = event => navigateInPlace(event, () => actions.onOpenCategory(categoryId))
     header.append(more)
   }
   const pager = document.createElement('div')
@@ -117,6 +136,11 @@ export function buildShelf(section: HTMLElement, title: string, categoryId?: str
   header.append(pager)
   const shelf = document.createElement('div')
   shelf.className = 'row-content'
+  shelf.id = 'shelf-' + ++shelfId
+  for (const button of pager.querySelectorAll('button')) {
+    button.setAttribute('aria-controls', shelf.id)
+    button.setAttribute('aria-label', button.getAttribute('aria-label') + ' · ' + title)
+  }
   shelf.setAttribute('aria-label', title)
   shelf.setAttribute('role', 'group')
   section.append(header, shelf)
@@ -125,6 +149,6 @@ export function buildShelf(section: HTMLElement, title: string, categoryId?: str
   pager.querySelector<HTMLButtonElement>('.next')!.onclick = () => move(1)
   shelf.onscroll = () => updatePager(shelf)
   // No per-row window listeners. Unreferenced rows and their observers can be collected together.
-  new ResizeObserver(() => updatePager(shelf)).observe(shelf)
+  new ResizeObserver(() => requestAnimationFrame(() => { if (shelf.isConnected) updatePager(shelf) })).observe(shelf)
   return shelf
 }

@@ -1,7 +1,7 @@
 import { fetchCategoryPage, getCategory } from '../categories.js'
 import { IMG_BASE } from '../constants.js'
 import type { TmdbMedia } from '../types.js'
-import { onOpenDetail } from './context.js'
+import { actions } from './context.js'
 import { bindSave, icon, navigateInPlace } from './ui.js'
 import { escHtml } from './utils.js'
 
@@ -62,7 +62,7 @@ async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): P
 export function initHero(hero: HTMLElement): void {
   const art = hero.querySelector<HTMLElement>('.hero-art')!
   const info = hero.querySelector<HTMLElement>('#heroInfo')!
-  const actions = hero.querySelector<HTMLElement>('.actions')!
+  const buttons = hero.querySelector<HTMLElement>('.actions')!
   const link = hero.querySelector<HTMLAnchorElement>('#heroDetails')!
   const save = hero.querySelector<HTMLButtonElement>('#heroSave')!
   const nav = hero.querySelector<HTMLElement>('.hero-nav')!
@@ -73,10 +73,34 @@ export function initHero(hero: HTMLElement): void {
   let current = 0
   let visible = false
   let hovering = false
+  let touch: { x: number; y: number } | undefined
+  const counter = document.createElement('span')
+  counter.className = 'slide-count'
+  hero.querySelector('.eyebrow')?.append(counter)
+  function countSlides() { counter.textContent = slides.length > 1 ? '' + (current + 1) + ' / ' + slides.length : '' }
+  let paused = false
+  try { paused = localStorage.getItem('kiroshi_pause') === 'yes' } catch {}
+  const pause = document.createElement('button')
+  pause.type = 'button'
+  pause.id = 'heroPause'
+  function paintPause() {
+    pause.hidden = motion.matches
+    pause.setAttribute('aria-label', paused ? 'Resume rotation' : 'Pause rotation')
+    pause.innerHTML = paused ? icon('play') : '<svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="4" d="M8 5v14M16 5v14"/></svg>'
+  }
+  pause.onclick = () => {
+    paused = !paused
+    try { localStorage.setItem('kiroshi_pause', paused ? 'yes' : 'no') } catch {}
+    paintPause()
+    schedule()
+  }
+  nav.insertBefore(pause, next)
+  paintPause()
+  motion.addEventListener('change', paintPause)
   let timer: number | undefined
 
   function canRotate(): boolean {
-    return !motion.matches && !document.hidden && visible && slides.length > 1 &&
+    return !touch && !paused && !motion.matches && !document.hidden && visible && slides.length > 1 &&
       !hovering && !hero.contains(document.activeElement)
   }
 
@@ -91,6 +115,18 @@ export function initHero(hero: HTMLElement): void {
     }, ROTATION_MS)
   }
 
+  function fitTitle() {
+    const heading = info.querySelector<HTMLElement>('h1')
+    if (!heading || !heading.clientWidth) return
+    heading.classList.remove('long')
+    heading.style.minHeight = ''
+    const baseline = parseFloat(getComputedStyle(heading).lineHeight) * 2
+    if (heading.scrollHeight > baseline + 1) heading.classList.add('long')
+    heading.style.minHeight = Math.ceil(baseline) + 'px'
+  }
+  window.addEventListener('resize', fitTitle)
+  document.fonts?.ready.then(fitTitle)
+
   function select(index: number): void {
     current = (index + slides.length) % slides.length
     const { data, image } = slides[current]!
@@ -103,23 +139,42 @@ export function initHero(hero: HTMLElement): void {
 
     for (const slide of slides) slide.image.classList.toggle('selected', slide.image === image)
     info.innerHTML = `<div class="hero-caption">
-      <h1 class="hero-title${title.length > 24 ? ' long' : ''}">${escHtml(title)}</h1>
+      <h1 class="hero-title">${escHtml(title)}</h1>
       <div class="hero-facts">${facts.join('')}</div>
     </div>`
+    countSlides()
+    link.setAttribute('aria-label', 'View details · ' + title)
     link.href = `#/${type}/${id}`
-    link.onclick = event => navigateInPlace(event, () => onOpenDetail(id, type))
+    link.onclick = event => navigateInPlace(event, () => actions.onOpenDetail(id, type))
+    fitTitle()
     bindSave(save, { id, title, media_type: type, poster_path: data.poster_path, year, vote_average: data.vote_average })
-    actions.hidden = false
+    buttons.hidden = false
     hero.setAttribute('aria-busy', 'false')
     try { sessionStorage.setItem(LAST_FEATURE, `${type}:${id}`) } catch { /* Storage is optional. */ }
     schedule()
   }
 
+  hero.addEventListener('touchstart', event => {
+    const first = event.touches[0]
+    if (first && event.touches.length === 1) touch = { x: first.clientX, y: first.clientY }
+    else touch = undefined
+    schedule()
+  }, { passive: true })
+  hero.addEventListener('touchend', event => {
+    const end = event.changedTouches[0]
+    const start = touch
+    touch = undefined
+    if (start && end && slides.length > 1 && Math.abs(end.clientX - start.x) > Math.max(50, Math.abs(end.clientY - start.y) * 1.5))
+      select(current + (end.clientX < start.x ? 1 : -1))
+    schedule()
+  }, { passive: true })
+  hero.addEventListener('touchcancel', () => { touch = undefined; schedule() })
   previous.onclick = () => select(current - 1)
   next.onclick = () => select(current + 1)
 
   const observer = new IntersectionObserver(entries => {
     visible = entries[entries.length - 1]!.isIntersecting
+    if (visible) fitTitle()
     schedule()
   })
   observer.observe(hero)
@@ -186,6 +241,7 @@ export function initHero(hero: HTMLElement): void {
         if (!selected) select(0)
         else {
           current = slides.indexOf(selected)
+          countSlides()
           if (slides.length === 2) {
             nav.hidden = false
             schedule()
@@ -197,6 +253,19 @@ export function initHero(hero: HTMLElement): void {
     await Promise.all([fill(), fill()])
     if (!slides.length) {
       hero.classList.add('unavailable')
+      const retry = document.createElement('button')
+      retry.className = 'glass retry-hero'
+      retry.textContent = 'Retry featured titles'
+      hero.after(retry)
+      const reconnect = () => {
+        retry.remove()
+        window.removeEventListener('online', reconnect)
+        hero.classList.remove('unavailable')
+        hero.setAttribute('aria-busy', 'true')
+        void start()
+      }
+      retry.onclick = reconnect
+      window.addEventListener('online', reconnect, { once: true })
       hero.setAttribute('aria-busy', 'false')
     }
   }

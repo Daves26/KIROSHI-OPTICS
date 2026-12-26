@@ -1,14 +1,10 @@
-// ═══════════════════════════════════════
-// KIROSHI OPTICS — Main Entry Point
-// ═══════════════════════════════════════
-
 /// <reference types="vite/client" />
 
-import type { ViewName, ViewRefs, DomRefs } from './types.js'
+import type { ViewName, ViewRefs } from './types.js'
 import { LS_FAVS_KEY, LS_WATCHING_KEY } from './constants.js'
 import { validateToken, clearCache } from './api.js'
 import { state } from './state.js'
-import { initRouter, showView as displayView, savePlayerSrc, getLastPlayerSrc, parseRoute, routeForView } from './router.js'
+import { initRouter, showView as displayView, parseRoute, routeForView } from './router.js'
 import {
   initPlayer,
   restorePlayerFrame,
@@ -20,24 +16,23 @@ import {
   cancelPendingPlayback,
 } from './player.js'
 import {
-  initViewContext,
+  initViewContext, collectDom, byId,
   loadHomeRows,
   initCategoryView,
   openCategory,
   suspendCategory,
   isCategoryOpening,
-  getCurrentCategoryId,
   setupSearch,
   goHome,
   openDetail,
   cancelDetailRequest,
   openAnime,
   openAnimeEpisodes,
-  openSeason,
+  openSeason, highlightEpisode, refreshEpisodeProgress,
   cancelSeasonResume,
   updateAllFavIcons,
   renderFavorites,
-  searchFor,
+  searchFor, searchRoute, restoreFilters,
   leaveSearch,
   refreshContinueWatchingRow,
   cancelSearch,
@@ -47,9 +42,6 @@ import { showToast } from './toast.js'
 import { setupGlass } from './glass.js'
 import { initErrorHandlers } from './errorHandler.js'
 
-// ═══════════════════════════════════════
-// RATE LIMIT COUNTDOWN UI
-// ═══════════════════════════════════════
 window.addEventListener('ratelimit', ((e: Event) => {
   const detail = (e as CustomEvent).detail as { waitMs: number; retries: number; source: string }
   const seconds = Math.ceil(detail.waitMs / 1000)
@@ -61,7 +53,7 @@ window.addEventListener('ratelimit', ((e: Event) => {
   )
 }) as EventListener)
 
-// ── Validate token on startup ─────────
+// Validate token on startup
 if (!validateToken()) {
   document.body.innerHTML = `
     <div class="empty">
@@ -75,45 +67,19 @@ if (!validateToken()) {
   throw new Error('Missing TMDB token')
 }
 
-// ── DOM refs ──────────────────────────
+// DOM refs
 const views: ViewRefs = {
-  home: document.getElementById('homeView')!,
-  category: document.getElementById('categoryView')!,
-  detail: document.getElementById('detailView')!,
-  episodes: document.getElementById('episodesView')!,
-  player: document.getElementById('playerView')!,
-  favs: document.getElementById('favsView')!,
+  home: byId('homeView'),
+  category: byId('categoryView'),
+  detail: byId('detailView'),
+  episodes: byId('episodesView'),
+  player: byId('playerView'),
+  favs: byId('favsView'),
 }
 
-const domRefs: DomRefs = {
-  homeRows: document.getElementById('homeRows')!,
-  categoryTitle: document.getElementById('categoryTitle')!,
-  categoryGrid: document.getElementById('categoryGrid')!,
-  categoryStatus: document.getElementById('categoryStatus')!,
-  categoryMore: document.getElementById('categoryMore')! as HTMLButtonElement,
-  categorySentinel: document.getElementById('categorySentinel')!,
-  hero: document.getElementById('hero')!,
-  searchInput: document.getElementById('searchInput')! as HTMLInputElement,
-  clearBtn: document.getElementById('clearBtn')!,
-  searchResults: document.getElementById('searchResults')!,
-  resultsGrid: document.getElementById('resultsGrid')!,
-  resultsTitle: document.getElementById('resultsTitle')!,
-  resultsCount: document.getElementById('resultsCount')!,
-  loadMore: document.getElementById('loadMore')!,
-  loadMoreBtn: document.getElementById('loadMoreBtn')!,
-  favsGrid: document.getElementById('favsGrid')!,
-  detailContent: document.getElementById('detailContent')!,
-  episodesTitle: document.getElementById('episodesTitle')!,
-  episodesContent: document.getElementById('episodesContent')!,
-  playerTitle: document.getElementById('playerTitle')!,
-  playerFrame: document.getElementById('playerFrame')! as HTMLIFrameElement,
-  prevEpBtn: document.getElementById('prevEp')! as HTMLButtonElement,
-  nextEpBtn: document.getElementById('nextEp')! as HTMLButtonElement,
-  serverSelect: document.getElementById('serverSelect')! as HTMLSelectElement,
-  playerBackText: document.getElementById('playerBackText')!,
-}
+const domRefs = collectDom()
 
-// ── Initialize router ─────────────────
+// Initialize router
 initRouter(views)
 history.scrollRestoration = 'manual'
 let handlingRoute = false
@@ -122,6 +88,12 @@ let detailOrigin: ViewName = 'home'
 let homePosition = 0
 let listPosition = 0
 let episodePosition = 0
+let detailPosition = 0
+let originLink = ''
+function followRoute(action: () => void) {
+  handlingRoute = true
+  try { action() } finally { handlingRoute = false }
+}
 let previousViewBeforeFavs: ViewName = 'home'
 
 function activeView(): ViewName {
@@ -136,31 +108,51 @@ function showView(name: ViewName): Promise<void> {
   if (current === 'favs') listPosition = window.scrollY
   if (current === 'episodes' && name === 'player') episodePosition = window.scrollY
   const openingTitle = name === 'detail' && domRefs.detailContent.getAttribute('aria-busy') === 'true'
+  if (current === 'detail' && !openingTitle) detailPosition = window.scrollY
   if (openingTitle && (current === 'category' || current === 'home' || current === 'favs')) {
     detailOrigin = current
+    const link = document.activeElement?.closest('a')
+    originLink = link?.getAttribute('href') ?? routeForView('detail', state) ?? ''
   }
   if (name !== 'detail') cancelDetailRequest()
   if (name !== 'home') leaveSearch(openingTitle)
   if (name === 'favs') renderFavorites()
+  if (name === 'episodes' && current === 'player') refreshEpisodeProgress()
   if (name !== 'episodes') cancelSeasonResume()
   if (name !== 'category' && (current === 'category' || isCategoryOpening())) suspendCategory()
   if (name !== 'player') cancelPendingPlayback()
+  else {
+    const number = state.currentAnimeId ? state.currentAnimeEpisodes[state.currentAnimeEpIndex ?? -1]?.number :
+      state.currentEpisodes[state.currentEpIndex ?? -1]?.episode_number
+    if (number) highlightEpisode(number)
+  }
 
   const ready = displayView(name, () => domRefs.playerFrame.removeAttribute('src'))
   if (searching) document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
   const top = name === 'home' && current !== 'home' && (!searching || current === 'detail') ? homePosition
     : name === 'favs' && current === 'detail' && detailOrigin === 'favs' ? listPosition
-    : name === 'episodes' && current === 'player' ? episodePosition : 0
+    : name === 'episodes' && current === 'player' ? episodePosition : name === 'detail' && !openingTitle ? detailPosition : 0
   void ready.then(() => {
     if (activeView() !== name) return
     if (top) window.scrollTo({ top, behavior: 'instant' })
+    if ((name === detailOrigin && current === 'detail') || (name === 'episodes' && current === 'player')) {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (activeView() !== name) return
+        const target = name === 'episodes' ? views.episodes.querySelector<HTMLElement>('[aria-current]') :
+          Array.from(views[name].querySelectorAll('a')).find(a => a.getAttribute('href') === originLink)
+        target?.focus({ preventScroll: true })
+        target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }))
+    }
     updateNavigation(name)
   })
   if (!handlingRoute) {
-    const route = searching ? `#/search/${encodeURIComponent(state.searchQuery)}` : routeForView(name, state)
+    const route = searching ? searchRoute() : routeForView(name, state)
     if (route && window.location.hash !== route) {
-      if (searching && window.location.hash.startsWith('#/search/')) history.replaceState(null, '', route)
-      else history.pushState(null, '', route)
+      const replace = (searching && location.hash.startsWith('#/search/')) ||
+        (current === name && (name === 'player' || name === 'episodes'))
+      if (replace) history.replaceState(history.state, '', route)
+      else history.pushState({ from: location.hash || '#/' }, '', route)
     }
   }
   return ready
@@ -188,16 +180,12 @@ declare global {
   }
 }
 
-domRefs.serverSelect.addEventListener('change', (e: Event) => changeSource((e.target as HTMLSelectElement).value))
+domRefs.serverSelect.onchange = () => changeSource(domRefs.serverSelect.value)
 
-// ── Initialize player ─────────────────
-initPlayer({
-  ...domRefs,
-  onShowView: showView,
-})
+// Initialize player
+initPlayer({ ...domRefs, onShowView: showView })
 
 // Navigation
-const byId = (id: string) => document.getElementById(id)!
 const favsBtn = byId('favsBtn')
 const mobileHome = byId('mobileNavHome')
 const mobileSearch = byId('mobileNavSearch')
@@ -226,8 +214,9 @@ domRefs.searchInput.addEventListener('focus', () => updateNavigation(activeView(
 domRefs.searchInput.addEventListener('blur', () => updateNavigation(activeView()))
 
 function changeSeason(step: number): void {
-  const season = (state.currentSeason ?? 0) + step
-  if (state.currentSerieId && season >= 1 && season <= (state._totalSeasons ?? 0)) {
+  const numbers = state.seasonNumbers ?? []
+  const season = numbers[numbers.indexOf(state.currentSeason ?? -1) + step]
+  if (state.currentSerieId && season != null) {
     void openSeason(season, state._currentTitle ?? '')
   }
 }
@@ -237,10 +226,10 @@ byId('prevSeasonBtn').onclick = () => changeSeason(-1)
 function closeWatchlist(): void {
   const previous = previousViewBeforeFavs
   previousViewBeforeFavs = 'home'
-  if (previous === 'category' && getCurrentCategoryId()) void openCategory(getCurrentCategoryId()!)
-  else if (previous === 'player' && getLastPlayerSrc()) {
+  if (previous === 'category' && state.currentCategoryId) void openCategory(state.currentCategoryId)
+  else if (previous === 'player' && state.watchlistPlayerSrc) {
     void showView('player')
-    restorePlayerFrame(getLastPlayerSrc())
+    restorePlayerFrame(state.watchlistPlayerSrc)
   } else if (previous === 'detail' && domRefs.detailContent.getAttribute('aria-busy') === 'true') {
     if (state.currentAnimeId) void openAnime(state.currentAnimeId)
     else if (state.currentSerieId && state.currentSerieType) void openDetail(state.currentSerieId, state.currentSerieType)
@@ -249,16 +238,16 @@ function closeWatchlist(): void {
 
 favsBtn.onclick = mobileFavs.onclick = () => {
   const current = activeView()
-  if (current === 'favs') return closeWatchlist()
+  if (current === 'favs') return byId('backToHomeFavs').click()
   previousViewBeforeFavs = current
-  if (current === 'player') savePlayerSrc(domRefs.playerFrame.src)
+  if (current === 'player') state.watchlistPlayerSrc = domRefs.playerFrame.src
   void showView('favs')
 }
 
 byId('backToHomeFavs').onclick = closeWatchlist
 byId('backToHomeCategory').onclick = goHome
 byId('backToHome').onclick = () => {
-  if (detailOrigin === 'category' && getCurrentCategoryId()) void openCategory(getCurrentCategoryId()!)
+  if (detailOrigin === 'category' && state.currentCategoryId) void openCategory(state.currentCategoryId)
   else if (detailOrigin === 'favs') {
     previousViewBeforeFavs = 'home'
     void showView('favs')
@@ -268,6 +257,15 @@ byId('backToSeasons').onclick = () => showView('detail')
 byId('backToEpisodes').onclick = () => showView(state.currentSerieType === 'movie' ? 'detail' : 'episodes')
 domRefs.prevEpBtn.onclick = prevEpisode
 domRefs.nextEpBtn.onclick = nextEpisode
+
+for (const id of ['backToEpisodes','backToSeasons','backToHome','backToHomeFavs','backToHomeCategory']) {
+  byId(id).addEventListener('click', event => {
+    if (!history.state?.from) return
+    if (id === 'backToHomeCategory' && history.state.from !== '#/') return
+    event.stopImmediatePropagation()
+    history.back()
+  }, true)
+}
 
 // Preserve explicit theme choices across visits.
 const themeButton = byId('themeToggle')
@@ -292,8 +290,15 @@ window.addEventListener('storage', event => {
   if (!event.key || event.key === LS_WATCHING_KEY) refreshContinueWatchingRow()
 })
 
+const shortcuts = byId<HTMLInputElement>('shortcuts')
+try { shortcuts.checked = localStorage.getItem('kiroshi_keys') !== 'off' } catch {}
+shortcuts.onchange = () => {
+  try { localStorage.setItem('kiroshi_keys', shortcuts.checked ? 'on' : 'off') } catch {}
+}
 document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
+  if (event.repeat && ['ArrowLeft','ArrowRight'].includes(event.key)) return
+  if (['g','/'].includes(event.key.toLowerCase()) && !shortcuts.checked) return
   if (event.key === 'Escape' && event.target === domRefs.searchInput) {
     event.preventDefault()
     if (domRefs.searchInput.value) cancelSearch()
@@ -303,10 +308,10 @@ document.addEventListener('keydown', event => {
   if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return
   const current = activeView()
   if (event.key === 'Escape') {
-    if (current === 'favs') closeWatchlist()
-    else if (current === 'category') goHome()
+    if (current === 'favs') byId('backToHomeFavs').click()
+    else if (current === 'category') byId('backToHomeCategory').click()
     else if (current === 'detail') byId('backToHome').click()
-    else if (current === 'episodes') void showView('detail')
+    else if (current === 'episodes') byId('backToSeasons').click()
     else if (current === 'player') byId('backToEpisodes').click()
     else if (getIsSearchTrackingActive()) cancelSearch()
   } else if (event.key === '/') {
@@ -327,17 +332,36 @@ function handleRoute(): void {
   const version = ++routeVersion
   handlingRoute = true
   try {
+    const current = activeView()
+    if ((current === 'player' || current === 'episodes' || current === 'favs') &&
+        location.hash === routeForView('detail', state) && domRefs.detailContent.getAttribute('aria-busy') !== 'true') return void showView('detail')
+    if ((current === 'player' || current === 'favs') && location.hash === routeForView('episodes', state) &&
+        (state.currentEpisodes.length || state.currentAnimeEpisodes.length)) return void showView('episodes')
+    if (current === 'favs' && previousViewBeforeFavs === 'player' && location.hash === routeForView('player', state)) return closeWatchlist()
     if (route.kind === 'home') goHome()
     else if (route.kind === 'search') {
+      restoreFilters(location.hash)
       if (getIsSearchTrackingActive() && route.query === state.searchQuery) void showView('home')
       else searchFor(route.query)
     } else if (route.kind === 'watchlist') void showView('favs')
     else if (route.kind === 'category') void openCategory(route.id)
-    else if (route.kind === 'anime') void openAnime(route.id)
+    else if (route.kind === 'anime') {
+      void openAnime(route.id).then(() => {
+        if ((!route.episodes && !route.episode) || version !== routeVersion || !state._currentAnimeData) return
+        const title = state._currentAnimeData.title
+        followRoute(() => {
+          openAnimeEpisodes(title)
+          if (!route.episode) return
+          const index = state.currentAnimeEpisodes.findIndex(ep => ep.number === route.episode)
+          if (index >= 0) playAnime(index, title)
+          else showToast('Episode unavailable. Choose another episode.', 'warning')
+        })
+      })
+    }
     else if (route.kind === 'detail') {
-      void openDetail(route.id, route.type).then(() => {
-        if (route.season && version === routeVersion && state._currentTitle) {
-          void openSeason(route.season, state._currentTitle)
+      void openDetail(route.id, route.type, route.play || undefined).then(() => {
+        if (route.season != null && version === routeVersion && state._currentTitle) {
+          followRoute(() => void openSeason(route.season!, state._currentTitle!, route.episode))
         }
       })
     } else {
@@ -349,6 +373,13 @@ function handleRoute(): void {
   }
 }
 
+domRefs.detailContent.addEventListener('error', event => {
+  const img = event.target
+  if (img instanceof HTMLImageElement && img.matches('.movie-poster img, .season-card img, .avatar img')) {
+    if (!img.closest('.avatar')) img.insertAdjacentHTML('beforebegin', '<svg aria-hidden="true"><use href="#scan"/></svg>')
+    img.remove()
+  }
+}, true)
 initErrorHandlers()
 updateTheme()
 setupGlass()

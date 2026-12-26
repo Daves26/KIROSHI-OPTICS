@@ -1,202 +1,96 @@
 # KIROSHI OPTICS — See the Unseen
 
-<div align="center">
+Browse movies and TV series from [TMDB](https://www.themoviedb.org/) and anime from [AniList](https://anilist.co/). Kiroshi Optics is a browser-based catalog built with TypeScript 6 and Vite 8. It uses third-party embeds for playback.
 
-![KIROSHI OPTICS](https://img.shields.io/badge/Status-Production_Ready-success)
-![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)
-![Vite](https://img.shields.io/badge/Vite-8.0-purple)
+[Live demo](https://kiroshi.vercel.app) · [Report an issue](https://github.com/Daves26/KIROSHI-OPTICS/issues)
 
-**A sleek movie and series streaming catalog powered by TMDB and AniList**
+## Run locally
 
-[Live Demo](https://kiroshi.vercel.app) · [Report Bug](https://github.com/Daves26/KIROSHI-OPTICS/issues) · [Request Feature](https://github.com/Daves26/KIROSHI-OPTICS/issues)
+Use Node.js 22.12+ and npm. The CI workflow uses Node.js 22.
 
-</div>
-
----
-
-## ✨ Features
-
-- 🎬 **TMDB Catalog** — Browse movies and series by genre, trending, top rated, and popular
-- 🎌 **Anime Integration** — Full anime support via AniList API with trending and popular rows
-- 📚 **Explore Categories** — Open any catalog row in its own shareable view and keep browsing with infinite scroll
-- 🔍 **Unified Search** — Search across TMDB and AniList simultaneously with deduplication
-- 📺 **Multi-Source Player** — Kiroshi-themed Cinezo embeds with a choice of alternative sources
-- ❤️ **Watchlist** — Save your favorite movies, series, and anime to a personal watchlist
-- ⏯️ **Continue Watching** — Reopen a title or episode and see playback progress when Cinezo reports it
-- 🎨 **Liquid Glass UI** — Beautiful glassmorphic design with smooth animations
-- 🌓 **Theme Toggle** — Switch between dark and light themes
-- 📱 **Responsive** — Works on desktop, tablet, and mobile with adaptive layouts
-- 🔧 **Source Switching** — Switch video sources on the fly if one isn't working
-- ⌨️ **Keyboard Shortcuts** — Navigate the app with keyboard shortcuts (`/` search, `Esc` back, `←` `→` episodes)
-- 🌙 **Dark by Default** — Deep indigo accents, cinematic backdrops and an optional light theme
-- ♿ **Accessible** — ARIA labels, skip-to-content link, focus management
-- 📡 **Offline-Ready** — Service Worker with intelligent caching strategies
-- 🚀 **Performance** — Lazy-loaded rows via IntersectionObserver, image prefetching, virtualized search results, code splitting
-- 🧪 **Type-Safe** — Full TypeScript with strict mode enabled
-- 🧪 **Tested** — Automated tests for API, state, navigation, the featured carousel, search and player controls
-- ⚡ **Error Handling** — Comprehensive error handling and reporting system
-- 🔄 **Code Splitting** — Lazy-loaded chunks for optimal performance
-
-## 🛠 Tech Stack
-
-| Category | Technology |
-|----------|-----------|
-| **Build Tool** | [Vite 8](https://vitejs.dev/) |
-| **Language** | [TypeScript 6](https://www.typescriptlang.org/) |
-| **Testing** | [Vitest](https://vitest.dev/) + [@testing-library/dom](https://testing-library.com/) + [happy-dom](https://github.com/capricorn86/happy-dom) |
-| **APIs** | [TMDB API](https://www.themoviedb.org/documentation/api), [AniList GraphQL](https://anilist.gitbook.io/anilist/apiv2/) |
-| **Video Sources** | Cinezo (default), VidRift, VidEasy, MoviesAPI, VidSrc, VidRock, 111Movies, VidNest, VidLink, RiveStream, and more |
-| **Caching** | Bounded localStorage cache + PWA Service Worker |
-| **Deployment** | [Vercel](https://vercel.com/) |
-
-## 📦 Setup
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) 20.19+ or 22.12+
-- npm or pnpm
-
-### Installation
-
-```bash
-# Clone the repository
+```sh
 git clone https://github.com/Daves26/KIROSHI-OPTICS.git
 cd KIROSHI-OPTICS
-
-# Install dependencies
-npm install
-
-# Create environment file
-cp .env.example .env
+npm ci
 ```
 
-### Get a TMDB API Token
+Create `.env` in the project root using [.env.example](.env.example) as a template. Copy your **API Read Access Token** from [TMDB API settings](https://www.themoviedb.org/settings/api).
 
-1. Create a free account at [TMDB](https://www.themoviedb.org/signup)
-2. Go to [Settings → API](https://www.themoviedb.org/settings/api)
-3. Generate an API key (v3 auth)
-4. Copy the **Access Token** (Bearer token)
-5. Paste it into your `.env` file
+```dotenv
+VITE_TMDB_ACCESS_TOKEN=your_read_access_token
+```
 
-### Run the App
+Run `npm run dev` and open the local URL printed by Vite. Restart the server after changing the token. Keep `.env` out of Git. Vite embeds `VITE_*` values in the browser bundle, so visitors can inspect them.
 
-```bash
-# Development mode (with hot reload)
-npm run dev
+## Using the catalog
 
-# Build for production
-npm run build
+- **Discover** movies, series and anime in the featured carousel and category rows. Pause rotation or open a category with **View more**. Categories support automatic loading and a manual **Load more** button.
+- **Search** both catalogs at once. Format and year filters apply to loaded results and travel with the URL. If a provider fails, retry it while keeping the other results.
+- **Browse episodes** by season or episode number. Specials appear separately when available. Long lists display up to 48 episodes at a time.
+- **Watchlist** supports local search, sorting by title or date added, and undo after removal. The browser stores the list, history and preferences locally. Clearing site data removes them.
+- **Continue Watching** reopens a movie or episode. Hiding a card keeps its progress. To erase it, select **Delete progress** in the notification and confirm.
 
-# Preview production build
-npm run preview
+### Navigation
 
-# Run tests
+| Shortcut | Action |
+| --- | --- |
+| `/` | Focus search |
+| `Enter` | Submit the current search immediately |
+| `Esc` | Clear or exit search, or return to the previous view |
+| `G` | Return home |
+| `←` / `→` | Move between available episodes when the page has keyboard focus |
+
+The footer lets you disable `G` and `/`. An embedded player may handle its own keyboard commands.
+
+Share a view by copying its URL. Examples include `#/category/popular-movies`, `#/search/naruto?format=anime&year=2002`, `#/movie/550/play`, `#/tv/46260/season/1/episode/3` and `#/anime/20/episodes`. A watchlist link opens the recipient’s own local list.
+
+### Playback and availability
+
+Cinezo is the default source. Use **Reload source** or choose another compatible provider if the video is unavailable. Kiroshi remembers explicit source choices. Automatic fallbacks preserve that preference.
+
+When Cinezo reports an error, the app tries 111Movies for movies and TV or VidRift for anime. After ten seconds without playback updates, it offers a manual alternative. VidRift uses the local AniList-to-TMDB episode index. If a lookup times out or cannot establish a unique match, the app tries VidEasy.
+
+All sources record the selected title or episode locally. Cinezo can also report elapsed time, duration and completion. Exact progress and automatic seeking depend on the provider. An embedded page can load even when the video is unavailable.
+
+## Development and deployment
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run typecheck` | Check TypeScript without emitting files |
+| `npm test` | Run Vitest in watch mode during local development |
+| `npm run test:run` | Run the test suite once |
+| `npm run test:coverage` | Generate a coverage report |
+| `npm run build` | Build the site and PWA assets in `dist/` |
+| `npm run preview` | Serve the latest production build locally |
+| `node scripts/check-build-budget.mjs` | Check the initial bundle after building |
+
+For static hosting, set `VITE_TMDB_ACCESS_TOKEN` in the build environment, run `npm ci` and `npm run build`, then publish `dist/`. The service worker caches selected resources. Fresh catalog data and external playback require network access.
+
+[GitHub Actions](.github/workflows/ci.yml) checks types, tests, the production build and the initial bundle on pushes and pull requests. The [budget check](scripts/check-build-budget.mjs) sums gzip estimates for the HTML and directly referenced local scripts, module preloads and stylesheets. Limits are 8 KiB for HTML, 30 KiB for JavaScript and 12 KiB for CSS. Deferred chunks, images, remote fonts and API responses are excluded.
+
+### Optional browser tests
+
+After installing npm dependencies, run the [catalog smoke test](scripts/catalog-smoke.py) with Python and Playwright.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/catalog-smoke.py
+```
+
+Pass `--chromium /path/to/chromium` to use an installed browser. The script builds a temporary copy with a fake token and local responses. It checks navigation, search and watchlist persistence on desktop and mobile. It skips the service worker and video playback.
+
+### Refresh the anime episode index
+
+The generated [episode index](src/anime-tmdb.json) is committed to the repository. Normal builds do not need to fetch mappings. To refresh from [AniBridge v3](https://github.com/anibridge/anibridge-mappings/releases/tag/v3), run the following from the project root.
+
+```sh
+node scripts/update-anime-mappings.mjs
+git diff --stat -- src/anime-tmdb.json
 npm run test:run
-
-# Check types
-npm run typecheck
-
-# Run tests with coverage
-npm run test:coverage
 ```
 
-## 📁 Project Structure
+The [generator](scripts/update-anime-mappings.mjs) also accepts a local `mappings.min.json` path as its first argument. Each AniList ID maps to rows of `[tmdbId, season, firstAniListEpisode, lastAniListEpisode, firstTmdbEpisode]`. A null season means a movie, season zero means specials and a null last episode means an open range. The generator splits non-contiguous ranges and skips mappings that require merging or splitting episodes. Include the [AniBridge MIT notice](public/anibridge-LICENSE.txt) when distributing the index.
 
-```
-KIROSHI-OPTICS/
-├── src/
-│   ├── app.ts              # Main entry point, bootstraps the app
-│   ├── glass.ts            # Reflections and button press interactions
-│   ├── api.ts              # TMDB API layer with caching & retry
-│   ├── categories.ts       # Category registry and paginated TMDB/AniList requests
-│   ├── api.test.ts         # Tests for API layer
-│   ├── anilist.ts          # AniList GraphQL queries & normalization
-│   ├── views/              # Modular view components
-│   │   ├── index.ts        # View exports aggregator
-│   │   ├── home.ts         # Home view with lazy-loaded rows
-│   │   ├── hero.ts         # Featured films, image preloading and save controls
-│   │   ├── category.ts     # Category grid, infinite scroll and retry controls
-│   │   ├── search.ts       # Search view with debounced queries
-│   │   ├── detail.ts       # Movie/Series/Anime detail view
-│   │   ├── episodes.ts     # Episode list view
-│   │   ├── favorites.ts    # Watchlist view
-│   │   ├── components.ts   # Reusable UI components
-│   │   ├── context.ts      # View context and state
-│   │   ├── ui.ts           # UI utilities and helpers
-│   │   └── utils.ts        # Utility functions
-│   ├── player.ts           # Video player & source management
-│   ├── router.ts           # View transitions & navigation
-│   ├── state.ts            # App state + localStorage persistence
-│   ├── state.test.ts       # Tests for state management
-│   ├── router.test.ts      # Tests for hash routes
-│   ├── constants.ts        # Configuration constants & video sources
-│   ├── toast.ts            # Toast notification system
-│   ├── cache.ts            # Bounded shared API cache
-│   ├── virtualScroller.ts  # Virtual scrolling for large lists
-│   ├── errorHandler.ts     # Error handling & reporting
-│   └── types.ts            # TypeScript type definitions
-├── public/                  # Static assets and icons
-├── .github/workflows/ci.yml # Typecheck, tests and build
-├── index.html               # Main HTML with SEO & structured data
-├── style.css                # Liquid Glass UI styles
-├── vitest.config.ts         # Vitest configuration
-├── vite.config.ts           # Vite configuration
-├── tsconfig.json            # TypeScript configuration
-└── package.json
-```
-
-## ⌨️ Keyboard Shortcuts
-
-| Key | Action |
-|-----|--------|
-| `/` | Focus search input |
-| `Esc` | Go back / Close views |
-| `←` | Previous episode (in player) |
-| `→` | Next episode (in player) |
-| `G` | Go to home |
-
-## 🤝 Contributing
-
-Contributions are welcome! Here's how you can help:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
-
-### Guidelines
-
-- Follow the existing code style (TypeScript strict mode)
-- Add tests for new functionality
-- Update documentation if needed
-- Keep PRs focused and concise
-
-### Local data and navigation
-
-Watchlist entries are stored in your browser and are keyed by catalog, media type and ID. Older watchlists are migrated automatically. Shared links support `#/category/{id}`, `#/movie/{id}`, `#/tv/{id}`, `#/tv/{id}/season/{number}`, `#/anime/{id}` and `#/watchlist`. Each catalog row (except Continue Watching) has a View more link that opens a paginated grid. Scroll to load more automatically or use the Load more button. Returning from a title restores the category position.
-
-### Playback and progress
-
-[Cinezo](https://cinezo.live/) is the default for movies, TV and anime. The Source menu remembers explicit choices on this device. If Cinezo reports a playback error, Kiroshi tries 111Movies for movies and TV or VidRift for anime without overwriting that preference. Some embedded error pages cannot report a failure to Kiroshi. After ten seconds without playback updates, a shortcut lets you try the alternative manually.
-
-When using VidRift for anime, Kiroshi converts the AniList title and episode to a TMDB movie or a specific TV season and episode. It uses an episode index derived from [AniBridge v3](https://github.com/anibridge/anibridge-mappings) and checks competing season orders against TMDB. If the lookup times out or there is no unique match, Kiroshi tries VidEasy with the original AniList ID. A successful lookup does not guarantee video availability. Use the Source menu if a provider cannot play the selected episode.
-
-Continue Watching remembers the selected title or episode for every source. When the active Cinezo frame sends playback events, Kiroshi also saves elapsed time, duration and percentage locally for each movie and episode. It saves regular updates every five seconds and flushes pending progress on pause, seek, navigation and page exit. Removing a title from Continue Watching clears its saved positions. Automatic seeking on return depends on the provider.
-
-## 📄 License
-
-See the repository for licensing information.
-
-## 🙏 Acknowledgments
-
-- [TMDB](https://www.themoviedb.org/) for the movie and series data API
-- [AniList](https://anilist.co/) for the anime data API
-- [AniBridge mappings](https://github.com/anibridge/anibridge-mappings) for episode correspondences ([license](public/anibridge-LICENSE.txt), [refresh instructions](scripts/README.md#anime-episode-index))
-- All video source providers for embedding functionality
-
----
-
-<div align="center">
-  Made with ❤️ by <a href="https://github.com/Daves26">Daves26</a>
-</div>
+Created by [Daves26](https://github.com/Daves26).

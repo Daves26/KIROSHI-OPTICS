@@ -26,6 +26,10 @@ describe('search grid virtualization', () => {
       return el
     })
     scroller.render()
+    const first = container.querySelector('a')!
+    expect(first.getAttribute('aria-posinset')).toBe('1')
+    expect(first.getAttribute('aria-setsize')).toBe('200')
+    expect(first.parentElement?.getAttribute('role')).toBe('list')
     expect(container.querySelectorAll('a').length).toBeGreaterThan(0)
     expect(container.querySelectorAll('a').length).toBeLessThan(200)
     scroller.destroy()

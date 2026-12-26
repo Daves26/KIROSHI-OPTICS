@@ -1,117 +1,66 @@
-// ═══════════════════════════════════════
-// CONSTANTS & CONFIGURATION
-// ═══════════════════════════════════════
-
 /// <reference types="vite/client" />
 
-import type { HomeRowConfig, SourcesMap, SourceKey } from './types.js'
+import type { HomeRowConfig, SourcesMap, SourceKey, VideoSource } from './types.js'
 import { cinezoSource } from './cinezo.js'
 
 export const TMDB_TOKEN: string = import.meta.env.VITE_TMDB_ACCESS_TOKEN
 export const TMDB_BASE: string = 'https://api.themoviedb.org/3'
 export const IMG_BASE: string = 'https://image.tmdb.org/t/p'
 
-// ═══════════════════════════════════════
-// PERFORMANCE CONSTANTS
-// ═══════════════════════════════════════
 export const CACHE_KEY: string = 'kiroshi_api_cache'
 export const SEARCH_DEBOUNCE_MS: number = 320
 export const ROW_OBSERVER_MARGIN: string = '200px'
 export const SKELETON_COUNT_HOME: number = 8
 export const SKELETON_COUNT_SEARCH: number = 6
 
-// ═══════════════════════════════════════
-// VIDEO SOURCES
-// ═══════════════════════════════════════
+function pathSource(name: string, host: string, separator = '/', suffix = ''): VideoSource {
+  const base = 'https://' + host
+  return {
+    name,
+    getMovie: id => base + '/movie/' + id + suffix,
+    getTv: (id, season, episode) => base + '/tv/' + [id, season, episode].join(separator) + suffix,
+  }
+}
+
+function animeSource(name: string, host: string, suffix = ''): VideoSource {
+  return {
+    ...pathSource(name, host),
+    getAnime: (id, episode = 1) => `https://${host}/anime/${id}/${episode}${suffix}`,
+  }
+}
+
+function querySource(name: string, host: string): VideoSource {
+  return {
+    name,
+    getMovie: id => `https://${host}/embed/movie?tmdb=${id}`,
+    getTv: (id, s, e) => `https://${host}/embed/tv?tmdb=${id}&season=${s}&episode=${e}`,
+  }
+}
+
 export const SOURCES: SourcesMap = {
   cinezo: cinezoSource,
-  '111movies': {
-    name: '111Movies',
-    getMovie: (id: number | string): string => `https://111movies.net/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://111movies.net/tv/${id}/${s}/${e}`
-  },
-  videasy: {
-    name: 'VidEasy',
-    getMovie: (id: number | string): string => `https://player.videasy.net/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://player.videasy.net/tv/${id}/${s}/${e}`,
-    getAnime: (id: number | string, episode: number = 1): string => `https://player.videasy.net/anime/${id}/${episode}`
-  },
-  moviesapi: {
-    name: 'MoviesAPI',
-    getMovie: (id: number | string): string => `https://moviesapi.to/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://moviesapi.to/tv/${id}-${s}-${e}`
-  },
-  vidsrc: {
-    name: 'VidSrc',
-    getMovie: (id: number | string): string => `https://vidsrc.me/embed/movie?tmdb=${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidsrc.me/embed/tv?tmdb=${id}&season=${s}&episode=${e}`
-  },
-  vidrock: {
-    name: 'VidRock',
-    getMovie: (id: number | string): string => `https://vidrock.net/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidrock.net/tv/${id}-${s}-${e}`
-  },
-  vidnest: {
-    name: 'VidNest',
-    getMovie: (id: number | string): string => `https://vidnest.fun/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidnest.fun/tv/${id}/${s}/${e}`,
-    getAnime: (id: number | string, episode: number = 1): string => `https://vidnest.fun/anime/${id}/${episode}/sub`
-  },
-  vidlink: {
-    name: 'VidLink',
-    getMovie: (id: number | string): string => `https://vidlink.pro/movie/${id}?player=primary`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidlink.pro/tv/${id}/${s}/${e}?player=primary`
-  },
-  'vidsrc.xyz': {
-    name: 'VidSrc.xyz',
-    getMovie: (id: number | string): string => `https://vidsrc.xyz/embed/movie?tmdb=${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidsrc.xyz/embed/tv?tmdb=${id}&season=${s}&episode=${e}`
-  },
-  'vidsrc.icu': {
-    name: 'VidSrc.icu',
-    getMovie: (id: number | string): string => `https://vidsrc.icu/embed/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidsrc.icu/embed/tv/${id}/${s}/${e}`
-  },
+  '111movies': pathSource('111Movies', '111movies.net'),
+  videasy: animeSource('VidEasy', 'player.videasy.net'),
+  moviesapi: pathSource('MoviesAPI', 'moviesapi.to', '-'),
+  vidsrc: querySource('VidSrc', 'vidsrc.me'),
+  vidrock: pathSource('VidRock', 'vidrock.net', '-'),
+  vidnest: animeSource('VidNest', 'vidnest.fun', '/sub'),
+  vidlink: pathSource('VidLink', 'vidlink.pro', '/', '?player=primary'),
+  'vidsrc.xyz': querySource('VidSrc.xyz', 'vidsrc.xyz'),
+  'vidsrc.icu': pathSource('VidSrc.icu', 'vidsrc.icu/embed'),
   rivestream: {
     name: 'RiveStream',
-    getMovie: (id: number | string): string => `https://rivestream.org/embed?type=movie&id=${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://rivestream.org/embed?type=tv&id=${id}&season=${s}&episode=${e}`
+    getMovie: id => `https://rivestream.org/embed?type=movie&id=${id}`,
+    getTv: (id, s, e) => `https://rivestream.org/embed?type=tv&id=${id}&season=${s}&episode=${e}`,
   },
-  vidcore: {
-    name: 'VidCore',
-    getMovie: (id: number | string): string => `https://vidcore.net/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidcore.net/tv/${id}/${s}/${e}`
-  },
-  vidfast: {
-    name: 'VidFast',
-    getMovie: (id: number | string): string => `https://vidfast.pro/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidfast.pro/tv/${id}/${s}/${e}`
-  },
-  vidking: {
-    name: 'VidKing',
-    getMovie: (id: number | string): string => `https://www.vidking.net/embed/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://www.vidking.net/embed/tv/${id}/${s}/${e}`,
-    getAnime: (id: number | string, episode: number = 1): string => `https://www.vidking.net/embed/anime/${id}/${episode}`
-  },
-  vidlinkpro: {
-    name: 'VidLink Pro',
-    getMovie: (id: number | string): string => `https://vidlink.pro/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidlink.pro/tv/${id}/${s}/${e}`
-  },
-  'vsembed.su': {
-    name: 'Vsembed.su',
-    getMovie: (id: number | string): string => `https://vsembed.su/embed/movie?tmdb=${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vsembed.su/embed/tv?tmdb=${id}&season=${s}&episode=${e}`
-  },
-  'vidsrc-embed.ru': {
-    name: 'VidSrc-Embed.ru',
-    getMovie: (id: number | string): string => `https://vidsrc-embed.ru/embed/movie?tmdb=${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidsrc-embed.ru/embed/tv?tmdb=${id}&season=${s}&episode=${e}`
-  },
+  vidcore: pathSource('VidCore', 'vidcore.net'),
+  vidfast: pathSource('VidFast', 'vidfast.pro'),
+  vidking: animeSource('VidKing', 'www.vidking.net/embed'),
+  vidlinkpro: pathSource('VidLink Pro', 'vidlink.pro'),
+  'vsembed.su': querySource('Vsembed.su', 'vsembed.su'),
+  'vidsrc-embed.ru': querySource('VidSrc-Embed.ru', 'vidsrc-embed.ru'),
   vidrift: {
-    name: 'VidRift',
-    getMovie: (id: number | string): string => `https://embed.vidrift.net/embed/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`,
+    ...pathSource('VidRift', 'embed.vidrift.net/embed'),
     async getAnime(id, episode = 1, format) {
       const { mapAnimeEpisode } = await import('./animeMapping.js')
       const target = await mapAnimeEpisode(Number(id), episode, format)
@@ -121,49 +70,18 @@ export const SOURCES: SourcesMap = {
         : this.getTv(target.id, target.season, target.episode)
     },
   },
-  vidora: {
-    name: 'Vidora',
-    getMovie: (id: number | string): string => `https://vidora.ac/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://vidora.ac/tv/${id}/${s}/${e}`
-  },
-  '1src': {
-    name: '1src',
-    getMovie: (id: number | string): string => `https://www.1src.org/embed/movie/${id}`,
-    getTv: (id: number | string, s: number, e: number): string => `https://www.1src.org/embed/tv/${id}/${s}/${e}`
-  },
-  xpass: {
-    name: 'XPass',
-    getMovie: (id: number | string): string => `https://play.xpass.top/e/movie/${id}?autostart=true`,
-    getTv: (id: number | string, s: number, e: number): string => `https://play.xpass.top/e/tv/${id}/${s}/${e}?autostart=true`
-  }
-} as const
+  vidora: pathSource('Vidora', 'vidora.ac'),
+  '1src': pathSource('1src', 'www.1src.org/embed'),
+  xpass: pathSource('XPass', 'play.xpass.top/e', '/', '?autostart=true'),
+}
 
 export const DEFAULT_SOURCE: SourceKey = 'cinezo'
 
-// ═══════════════════════════════════════
-// LOCAL STORAGE KEYS
-// ═══════════════════════════════════════
 export const LS_SOURCE_KEY: string = 'kiroshi_source'
 export const LS_FAVS_KEY: string = 'kiroshi_favs'
 export const LS_WATCHING_KEY: string = 'kiroshi_watching'
 
-// ═══════════════════════════════════════
-// PAGE TITLES
-// ═══════════════════════════════════════
 export const SITE_NAME: string = 'KIROSHI OPTICS'
-export const SITE_TAGLINE: string = 'See the Unseen'
-
-export const TITLES = {
-  home: `${SITE_NAME} — ${SITE_TAGLINE}`,
-  favs: `Watchlist — ${SITE_NAME}`,
-  detail: (name: string): string => `${name} — ${SITE_NAME}`,
-  episodes: (name: string, season: number): string => `${name} · Season ${season} — ${SITE_NAME}`,
-  player: (title: string): string => `${title} — ${SITE_NAME}`,
-} as const
-
-// ═══════════════════════════════════════
-// CSS CLASS NAMES (single source of truth)
-// ═══════════════════════════════════════
 export const CLASSES = {
   VIEW_ACTIVE: 'active',
   HIDDEN: 'hidden',
@@ -172,9 +90,6 @@ export const CLASSES = {
   EPISODE_ITEM: 'episode-item',
 } as const
 
-// ═══════════════════════════════════════
-// HOME ROWS CONFIG
-// ═══════════════════════════════════════
 export const HOME_ROWS: ReadonlyArray<HomeRowConfig> = [
   { id: 'top-series', title: 'Top Rated Series', path: '/tv/top_rated' },
   { id: 'top-movies', title: 'Top Rated Movies', path: '/movie/top_rated' },

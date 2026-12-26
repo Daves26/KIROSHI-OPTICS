@@ -7,36 +7,19 @@ export function icon(name: 'back' | 'forward' | 'heart' | 'check' | 'star' | 'cr
   return `<svg aria-hidden="true"><use href="#${name}"/></svg>`
 }
 
-export function buildSkeletonCard(): HTMLElement {
-  const card = document.createElement('div')
-  card.className = `${CLASSES.RESULT_CARD} skeleton-card`
-  card.setAttribute('aria-hidden', 'true')
-  card.innerHTML = '<div class="result-poster skeleton"></div><div class="result-info"></div>'
-  return card
+export function showCardSkeletons(grid: HTMLElement, count: number): void {
+  grid.innerHTML = `<div class="${CLASSES.RESULT_CARD} skeleton-card" aria-hidden="true">
+    <div class="result-poster skeleton"></div><div class="result-info"></div>
+  </div>`.repeat(count)
 }
 
-export function buildDetailSkeleton(): HTMLElement {
-  const container = document.createElement('div')
-  container.className = 'movie-detail detail-skeleton'
-  container.setAttribute('aria-hidden', 'true')
-  container.innerHTML = `
+export const detailSkeleton = `
+  <div class="movie-detail detail-skeleton" aria-hidden="true">
     <div class="movie-poster skeleton"></div>
-    <div class="movie-info">
-      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
-    </div>`
-  return container
-}
+    <div class="movie-info">${'<div class="skeleton"></div>'.repeat(3)}</div>
+  </div>`
 
-export function buildEpisodeSkeleton(): DocumentFragment {
-  const fragment = document.createDocumentFragment()
-  for (let i = 0; i < 6; i++) {
-    const card = document.createElement('div')
-    card.className = 'episode-item skeleton'
-    card.setAttribute('aria-hidden', 'true')
-    fragment.appendChild(card)
-  }
-  return fragment
-}
+export const episodeSkeleton = '<div class="episode-item skeleton" aria-hidden="true"></div>'.repeat(6)
 
 // Keep links usable in a new tab, including modified clicks.
 export function navigateInPlace(event: MouseEvent, open: () => void): void {
@@ -47,9 +30,9 @@ export function navigateInPlace(event: MouseEvent, open: () => void): void {
 
 function paintSave(button: HTMLButtonElement, saved: boolean): void {
   const compact = button.classList.contains(CLASSES.FAV_BTN)
-  const label = saved ? 'Remove from' : 'Add to'
+  const label = compact ? 'Watchlist' : saved ? 'Saved' : 'Save'
   button.setAttribute('aria-pressed', String(saved))
-  button.setAttribute('aria-label', `${label} watchlist — ${button.dataset.title}`)
+  button.setAttribute('aria-label', `${label} — ${button.dataset.title}`)
   button.innerHTML = compact ? icon('heart') :
     `${icon(saved ? 'check' : 'heart')}<span>${saved ? 'Saved' : 'Save'}</span>`
 }

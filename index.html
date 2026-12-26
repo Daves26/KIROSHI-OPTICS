@@ -85,7 +85,7 @@
       </button>
       <div class="search-pill" role="search">
         <svg aria-hidden="true"><use href="#magnify"/></svg>
-        <input type="search" id="searchInput" name="q" placeholder="Search movies, series…" autocomplete="off"
+        <input type="search" id="searchInput" name="q" placeholder="Search movies, series and anime" autocomplete="off"
           spellcheck="false" aria-label="Search movies, series and anime" />
         <button class="clear-btn" id="clearBtn" aria-label="Clear search">
           <svg aria-hidden="true"><use href="#cross"/></svg>
@@ -102,6 +102,7 @@
   </header>
   <main class="main" id="mainContent" tabindex="-1">
     <section id="homeView" class="view active" aria-label="Home">
+      <button class="skip-link" id="skipFeature">Skip featured titles</button>
       <div class="hero" id="hero" aria-label="Top rated movies and series" aria-roledescription="carousel" role="region" aria-busy="true">
         <div class="hero-art" aria-hidden="true"></div>
         <div class="hero-copy">
@@ -129,6 +130,12 @@
           <h1 id="resultsTitle">Results</h1>
           <span id="resultsCount" class="results-count" role="status"></span>
         </div>
+        <div class="tools" id="filters">
+          <label>Format <select id="format"><option value="">All</option><option value="movie">Movies</option><option value="tv">Series</option><option value="anime">Anime</option></select></label>
+          <label>Year <input id="year" type="search" inputmode="numeric" maxlength="4" placeholder="YYYY"></label>
+          <button id="resetFilters" class="glass">Clear filters</button>
+          <span>Filters apply to loaded titles</span>
+        </div>
         <div id="resultsGrid" class="results-grid"></div>
         <div id="loadMore" class="load-more hidden">
           <button class="glass" id="loadMoreBtn">Load more</button>
@@ -142,6 +149,7 @@
         <button class="glass back-btn" id="backToHomeCategory" type="button" aria-label="Back to home"><svg aria-hidden="true"><use href="#back"/></svg>Home</button>
         <h1 id="categoryTitle" class="category-title"></h1>
       </div>
+      <div class="tools"><span id="categoryCount"></span><label><input id="autoPages" type="checkbox" checked> Load automatically</label></div>
       <div id="categoryGrid" class="results-grid category-grid"></div>
       <div id="categoryStatus" class="category-status" role="status" aria-live="polite"></div>
       <div class="category-footer">
@@ -180,6 +188,12 @@
           </button>
         </div>
       </div>
+      <form id="episodeTools" class="tools">
+        <label id="seasonPicker">Season <select id="seasonSelect"></select></label>
+        <label>Episode <input id="episodeNumber" type="number" min="1" required placeholder="No."></label>
+        <button class="glass">Find episode</button>
+        <span id="episodeHint" role="status"></span>
+      </form>
       <div id="episodesContent" class="episodes-content"></div>
     </section>
 
@@ -201,9 +215,15 @@
           allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"></iframe>
       </div>
       <div class="player-footer">
+        <p id="frameStatus" role="status"></p>
+        <p id="switchReason" role="status"></p>
+        <p id="sourceHint">Switching sources may restart the video.</p>
         <div class="source-selector">
             <label for="serverSelect">Source:</label>
-            <select id="serverSelect" class="select-glass"></select>
+            <select id="serverSelect" aria-describedby="sourceHint" class="select-glass"></select>
+            <button class="glass" id="reloadSource">Reload source</button>
+            <button class="glass" id="otherSource" hidden></button>
+            <button class="glass" id="nextSeasonPlayer" hidden>Next season</button>
             <span id="sourceStatus" role="status" hidden>Finding the episode on VidRift…</span>
             <button id="cinezoFallback" class="glass" type="button" hidden></button>
         </div>
@@ -230,11 +250,18 @@
         </button>
         <h1>Watchlist</h1>
       </div>
+      <div class="tools">
+        <label>Find <input type="search" id="listQuery" placeholder="Search watchlist"></label>
+        <label>Sort <select id="listOrder"><option value="date">Recently added</option><option value="title">Title</option></select></label>
+        <span id="listCount" role="status"></span>
+        <span>Saved in this browser</span>
+      </div>
       <div id="favsGrid" class="results-grid"></div>
     </section>
 
   </main>
   <footer class="footer">
+      <label><input id="shortcuts" type="checkbox" checked> Keyboard shortcuts (G home, / search)</label>
       <a href="https://github.com/Daves26" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" class="gh-link" aria-label="GitHub profile">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
           <path

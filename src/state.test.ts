@@ -27,7 +27,7 @@ import {
   isFavorite,
   removeFromFavorites,
   clearFavorites,
-  getContinueWatching,
+  getContinueWatching, historyEntry, hideFromContinueWatching, restoreFavorite,
   saveContinueWatching,
   removeFromContinueWatching,
   getActiveSource,
@@ -38,6 +38,26 @@ describe('state.ts', () => {
   beforeEach(() => {
     Object.keys(localStorageStore).forEach(k => delete localStorageStore[k])
     vi.clearAllMocks()
+  })
+
+  it('hides a card without erasing progress and restores it on playback', () => {
+    const item = { id: '9', tmdbId: 9, title: 'Movie', media_type: 'movie' as const }
+    saveContinueWatching({ ...item, currentTime: 10, duration: 40, progress: 25 })
+    expect(hideFromContinueWatching('9')).toBe(true)
+    expect(getContinueWatching()).toEqual([])
+    expect(historyEntry('9')?.currentTime).toBe(10)
+    saveContinueWatching(item)
+    expect(getContinueWatching()[0]?.progress).toBe(25)
+  })
+
+  it('restores the original saved order while retaining later additions', () => {
+    const item = { id: 1, title: 'A', media_type: 'movie' as const }
+    toggleFavorite(item)
+    toggleFavorite({ ...item, id: 2 })
+    removeFromFavorites(item)
+    toggleFavorite({ ...item, id: 3 })
+    restoreFavorite(item, 0)
+    expect(Object.values(getFavorites()).map(i => i.id)).toEqual([1,2,3])
   })
 
   describe('Favorites', () => {

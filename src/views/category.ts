@@ -2,9 +2,9 @@ import { categoryItemKey, fetchCategoryPage, getCategory, type CategoryItem } fr
 import { createSearchVirtualScroller, type VirtualScroller } from '../virtualScroller.js'
 import { state } from '../state.js'
 import { buildResultCard } from './components.js'
-import { buildSkeletonCard } from './ui.js'
-import { dom, onShowView } from './context.js'
-import { setCategoryTitle } from '../router.js'
+import { showCardSkeletons } from './ui.js'
+import { dom, actions } from './context.js'
+import { setViewTitle } from '../router.js'
 
 const items: CategoryItem[] = []
 const seen = new Set<string>()
@@ -19,7 +19,7 @@ let observer: IntersectionObserver | null = null
 let scroller: VirtualScroller<CategoryItem> | null = null
 
 function isActive(): boolean {
-  return dom.categoryGrid?.closest('.view')?.classList.contains('active') ?? false
+  return dom?.categoryGrid?.closest('.view')?.classList.contains('active') ?? false
 }
 
 function disconnect(): void {
@@ -28,7 +28,7 @@ function disconnect(): void {
 }
 
 function renderItems(): void {
-  const grid = dom.categoryGrid!
+  const grid = dom.categoryGrid
   if (items.length) {
     if (scroller) scroller.render()
     else scroller = createSearchVirtualScroller(grid, items, buildResultCard)
@@ -40,8 +40,10 @@ function renderItems(): void {
 }
 
 function updateControls(): void {
-  const status = dom.categoryStatus!
-  const more = dom.categoryMore!
+  const count = document.getElementById('categoryCount')
+  if (count) count.textContent = items.length + ' titles loaded'
+  const status = dom.categoryStatus
+  const more = dom.categoryMore
   status.textContent = failed ? 'Could not load this page. Try again.'
     : loading ? 'Loading more titles…'
     : !items.length && !hasMore ? 'No titles found.'
@@ -53,19 +55,23 @@ function updateControls(): void {
 
 function observeEnd(): void {
   disconnect()
-  if (!hasMore || failed || !isActive()) return
+  if (document.querySelector<HTMLInputElement>('#autoPages')?.checked === false || !hasMore || failed || !isActive()) return
   observer = new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) void loadNextCategoryPage()
   }, { rootMargin: '400px 0px' })
-  observer.observe(dom.categorySentinel!)
+  observer.observe(dom.categorySentinel)
 }
 
 export function initCategoryView(): void {
-  dom.categoryMore!.addEventListener('click', () => { void loadNextCategoryPage() })
-}
-
-export function getCurrentCategoryId(): string | null {
-  return state.currentCategoryId
+  const auto = document.querySelector<HTMLInputElement>('#autoPages')
+  if (auto) {
+    try { auto.checked = localStorage.getItem('kiroshi_auto') !== 'off' } catch {}
+    auto.onchange = () => {
+      try { localStorage.setItem('kiroshi_auto', auto.checked ? 'on' : 'off') } catch {}
+      observeEnd()
+    }
+  }
+  dom.categoryMore.addEventListener('click', () => { void loadNextCategoryPage() })
 }
 
 export function isCategoryOpening(): boolean {
@@ -97,11 +103,11 @@ export async function openCategory(id: string): Promise<void> {
     savedScroll = 0
   }
 
-  dom.categoryTitle!.textContent = category.title
+  dom.categoryTitle.textContent = category.title
   const version = requestVersion
   opening = true
-  const viewReady = onShowView('category')
-  setCategoryTitle(category.title)
+  const viewReady = actions.onShowView('category')
+  setViewTitle('category', category.title)
   try {
     await viewReady
   } finally {
@@ -124,7 +130,7 @@ export async function loadNextCategoryPage(): Promise<void> {
   loading = true
   failed = false
   disconnect()
-  if (!items.length) dom.categoryGrid!.replaceChildren(...Array.from({ length: 8 }, () => buildSkeletonCard()))
+  if (!items.length) showCardSkeletons(dom.categoryGrid, 8)
   updateControls()
   const version = requestVersion
   const nextPage = page + 1
@@ -144,7 +150,7 @@ export async function loadNextCategoryPage(): Promise<void> {
   } catch {
     if (version !== requestVersion || !isActive()) return
     failed = true
-    if (!items.length) dom.categoryGrid!.replaceChildren()
+    if (!items.length) dom.categoryGrid.replaceChildren()
   } finally {
     if (version === requestVersion) {
       loading = false

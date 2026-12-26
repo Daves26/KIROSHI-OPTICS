@@ -1,11 +1,7 @@
-// ═══════════════════════════════════════
-// API LAYER — TMDB calls with caching
-// ═══════════════════════════════════════
-
 import { TMDB_BASE, TMDB_TOKEN, CACHE_KEY } from './constants.js'
 import { readCache, writeCache, clearCachePrefix } from './cache.js'
 
-// ── Cache helpers ─────────────────────
+// Cache helpers
 export function getCached<T = unknown>(key: string): T | null {
   return readCache<T>(CACHE_KEY, key)
 }
@@ -19,20 +15,20 @@ export function clearCache(): void {
   clearCachePrefix(CACHE_KEY)
 }
 
-// ── Token validation ──────────────────
+// Token validation
 export function validateToken(): boolean {
   if (!TMDB_TOKEN) {
     console.error('[KIROSHI] TMDB token is missing. Set VITE_TMDB_ACCESS_TOKEN in .env')
     return false
   }
-  if (TMDB_TOKEN === 'undefined' || TMDB_TOKEN === '') {
+  if (TMDB_TOKEN === 'undefined') {
     console.error('[KIROSHI] TMDB token is invalid')
     return false
   }
   return true
 }
 
-// ── TMDB requests ─────────────────────
+// TMDB requests
 const MAX_RETRIES = 2
 const RETRY_DELAY_MS = 1000
 const MAX_RETRY_WAIT_MS = 10000

@@ -42,6 +42,41 @@ describe('search concurrency and pagination', () => {
     setupSearch()
   })
 
+  it('shows early results, ranks exact anime matches and keeps homonyms without posters', async () => {
+    const slow = deferred<{ results: unknown[]; hasNextPage: boolean }>()
+    mocks.tmdb.mockResolvedValue({ results: [{id: 1, title: 'Moon light', media_type: 'movie'}], total_pages: 1 })
+    mocks.anime.mockReturnValue(slow.promise)
+    const loading = doSearch('moon')
+    await vi.waitFor(() => expect(document.querySelector('#grid a')?.textContent).toContain('Moon light'))
+    slow.resolve({ results: [999991,999992].map(id => ({id, title: 'Moon', media_type: 'anime'})), hasNextPage: false })
+    await loading
+    expect(Array.from(document.querySelectorAll('#grid a'), a => a.getAttribute('href'))).toEqual(['#/anime/999991', '#/anime/999992', '#/movie/1'])
+  })
+
+  it('keeps existing anime ahead of later movie pages', async () => {
+    mocks.tmdb.mockResolvedValueOnce(result(1,1,2)).mockResolvedValueOnce(result(2,2,2))
+    mocks.anime.mockResolvedValue({ results: [{id: 999991, title: 'Title', media_type: 'anime'}], hasNextPage: false })
+    await doSearch('Title')
+    await doSearch('Title',2,true)
+    expect(document.querySelector('#grid a')?.getAttribute('href')).toBe('#/anime/999991')
+  })
+
+  it('defers composition and does not trim a trailing space while typing', async () => {
+    mocks.tmdb.mockResolvedValue(result(1,1,1))
+    mocks.anime.mockResolvedValue({ results: [], hasNextPage: false })
+    const input = document.getElementById('input') as HTMLInputElement
+    input.dispatchEvent(new Event('compositionstart'))
+    input.value = 'film '
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new KeyboardEvent('keydown',{ key: 'Enter' }))
+    expect(mocks.tmdb).not.toHaveBeenCalled()
+    input.dispatchEvent(new Event('compositionend'))
+    input.dispatchEvent(new KeyboardEvent('keydown',{ key: 'Enter' }))
+    expect(mocks.tmdb).toHaveBeenCalledTimes(1)
+    expect(input.value).toBe('film ')
+    await vi.waitFor(() => expect(document.querySelector('#grid a')).toBeTruthy())
+  })
+
   it('ignores a slow response from an earlier query', async () => {
     const slow = deferred<ReturnType<typeof result>>()
     mocks.tmdb.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(result(2, 1, 1))

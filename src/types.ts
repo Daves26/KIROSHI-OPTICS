@@ -1,8 +1,4 @@
-// ═══════════════════════════════════════
-// TYPE DEFINITIONS — KIROSHI OPTICS
-// ═══════════════════════════════════════
-
-// ── TMDB API Types ─────────────────────
+// TMDB
 export interface TmdbMedia {
   id: number;
   title?: string;
@@ -13,192 +9,67 @@ export interface TmdbMedia {
   vote_average?: number;
   release_date?: string;
   first_air_date?: string;
-  overview?: string;
   genre_ids?: number[];
-  popularity?: number;
-  vote_count?: number;
   adult?: boolean;
-  video?: boolean;
-  original_language?: string;
-  original_title?: string;
-  original_name?: string;
 }
 
 export interface TmdbSearchResponse {
-  page: number;
   results: TmdbMedia[];
   total_pages: number;
-  total_results: number;
 }
 
-export interface TmdbDetailResponse {
-  id: number;
-  title?: string;
-  name?: string;
-  poster_path?: string | null;
-  backdrop_path?: string | null;
+export interface TmdbDetailResponse extends Omit<TmdbMedia, 'media_type'> {
   overview?: string;
-  vote_average?: number;
-  vote_count?: number;
-  release_date?: string;
-  first_air_date?: string;
   runtime?: number;
   number_of_seasons?: number;
   number_of_episodes?: number;
   seasons?: TmdbSeason[];
-  genres?: Array<{ id: number; name: string }>;
-  status?: string;
-  tagline?: string;
-  original_language?: string;
-  popularity?: number;
-  adult?: boolean;
-  video?: boolean;
-  homepage?: string;
-  imdb_id?: string;
+  genres?: Array<{ name: string }>;
   credits?: {
-    cast?: Array<{
-      id: number;
-      name: string;
-      character: string;
-      profile_path?: string | null;
-    }>;
-    crew?: Array<{
-      id: number;
-      name: string;
-      job: string;
-      department: string;
-      profile_path?: string | null;
-    }>;
+    cast?: Array<{ name: string; character: string; profile_path?: string | null }>;
   };
-  videos?: {
-    results: Array<{
-      id: string;
-      key: string;
-      name: string;
-      site: string;
-      size: number;
-      type: string;
-    }>;
-  };
-  similar?: { results: TmdbMedia[] };
-  recommendations?: { results: TmdbMedia[] };
 }
 
 export interface TmdbSeason {
-  id: number;
-  name: string;
-  overview: string;
   poster_path?: string | null;
   season_number: number;
-  air_date?: string;
   episode_count: number;
   episodes?: TmdbEpisode[];
 }
 
 export interface TmdbEpisode {
-  id: number;
   name: string;
   overview: string;
   episode_number: number;
-  season_number: number;
   air_date?: string;
   runtime?: number;
   still_path?: string | null;
-  vote_average: number;
-  vote_count: number;
-  crew: Array<{
-    id: number;
-    name: string;
-    job: string;
-    department: string;
-  }>;
-  guest_stars: Array<{
-    id: number;
-    name: string;
-    character: string;
-    order: number;
-    profile_path?: string | null;
-  }>;
 }
 
-// ── AniList API Types ──────────────────
-export interface AniListTitle {
-  romaji: string;
-  english: string;
-  native: string;
-  userPreferred?: string;
-}
-
-export interface AniListCoverImage {
-  large: string;
-  medium: string;
-  extraLarge?: string;
-  color?: string;
-}
-
+// AniList
 export interface AniListAiringSchedule {
   episode: number;
-  airingAt: number; // Unix timestamp
+  airingAt: number;
 }
 
 export interface AniListMedia {
   id: number;
-  title: AniListTitle;
-  coverImage: AniListCoverImage;
-  bannerImage?: string | null;
-  episodes?: number | null;
-  season?: string | null;
+  title: { romaji: string; english: string | null };
+  coverImage?: { large: string; medium: string };
   seasonYear?: number | null;
-  format: string;
-  status: string;
   averageScore?: number | null;
-  genres: string[];
-  description?: string | null;
-  isAdult?: boolean;
-  meanScore?: number;
-  popularity?: number;
-  trending?: number;
-  favourites?: number;
-  startDate?: {
-    year: number | null;
-    month: number | null;
-    day: number | null;
-  };
-  endDate?: {
-    year: number | null;
-    month: number | null;
-    day: number | null;
-  };
-  seasonRank?: number;
-  duration?: number; // Length of each episode in minutes
-  source?: string;
-  hashtag?: string;
-  synonyms?: string[];
-  countryOfOrigin?: string;
-}
-
-export interface AniListPageInfo {
-  total: number;
-  currentPage: number;
-  lastPage: number;
-  hasNextPage: boolean;
-  perPage: number;
-}
-
-export interface AniListSearchResponse {
-  results: NormalizedAnime[];
-  total: number;
-  page: number;
-  totalPages: number;
-  hasNextPage: boolean;
 }
 
 export interface AniListDetailResponse extends NormalizedAnime {
   studios: string[];
   airingSchedule: AniListAiringSchedule[];
+  format: string;
+  episodes: number;
+  genres: string[];
+  banner_path: string | null;
+  overview: string;
 }
 
-// ── Normalized App Types ───────────────
 export type MediaType = 'movie' | 'tv' | 'anime';
 
 export interface MediaItem {
@@ -206,45 +77,21 @@ export interface MediaItem {
   title: string;
   media_type: MediaType;
   poster_path?: string | null;
-  posterUrl?: string; // For AniList compatibility
-  banner_path?: string | null;
-  backdrop_path?: string | null;
+  posterUrl?: string;
   year?: string;
   rating?: string | null;
   overview?: string;
   vote_average?: number;
-  release_date?: string;
-  first_air_date?: string;
-  // Anime specific
-  nativeTitle?: string;
-  format?: string;
-  episodes?: number;
-  season?: string;
-  genres?: string[];
-  status?: string;
-  score?: number;
 }
 
-export interface NormalizedAnime {
-  id: number;
-  title: string;
-  nativeTitle: string;
+export interface NormalizedAnime extends MediaItem {
   media_type: 'anime';
-  format: string;
-  episodes: number;
-  season: string;
   year: string;
   rating: string | null;
-  score: number | null;
-  genres: string[];
   poster_path: string | null;
-  posterUrl: string | null;
-  banner_path: string | null;
-  overview: string;
-  status: string;
 }
 
-// ── State Types ────────────────────────
+// State Types
 export interface PendingResume {
   episode: number;
 }
@@ -277,10 +124,11 @@ export interface AppState {
   _currentAnimeData?: AniListDetailResponse;
   // Player src saved before search (to restore after cancel)
   _playerSrcBeforeSearch: string;
-  _totalSeasons: number | null;
+  watchlistPlayerSrc?: string;
+  seasonNumbers?: number[];
 }
 
-// ── Video Source Types ─────────────────
+// Video Source Types
 export interface VideoSource {
   name: string;
   getMovie: (id: number | string) => string;
@@ -294,7 +142,7 @@ export interface SourcesMap {
   [key: SourceKey]: VideoSource;
 }
 
-// ── Continue Watching Types ────────────
+// Continue Watching Types
 export interface PlaybackPosition {
   currentTime: number;
   duration: number;
@@ -311,87 +159,44 @@ export interface ContinueWatchingItem extends Partial<PlaybackPosition> {
   posterUrl?: string;
   season?: number;
   episode?: number;
+  hidden?: boolean;
+  nextEpisode?: number;
+  nextSeason?: number;
   episodePositions?: Record<string, PlaybackPosition>;
   watchedAt: number;
 }
 
-export interface ContinueWatchingMap {
-  [id: string]: ContinueWatchingItem;
-}
+export type ContinueWatchingMap = Record<string, ContinueWatchingItem>;
 
-// ── Favorites Types ────────────────────
-export interface FavoritesMap {
-  [id: string]: MediaItem;
-}
-
-// ── DOM Refs Types ─────────────────────
-export interface DomRefs {
-  homeRows: HTMLElement;
-  categoryTitle: HTMLElement;
-  categoryGrid: HTMLElement;
-  categoryStatus: HTMLElement;
-  categoryMore: HTMLButtonElement;
-  categorySentinel: HTMLElement;
-  hero: HTMLElement;
-  searchInput: HTMLInputElement;
-  clearBtn: HTMLButtonElement | HTMLElement;
-  searchResults: HTMLElement;
-  resultsGrid: HTMLElement;
-  resultsTitle: HTMLElement;
-  resultsCount: HTMLElement;
-  loadMore: HTMLElement;
-  loadMoreBtn: HTMLButtonElement | HTMLElement;
-  favsGrid: HTMLElement;
-  detailContent: HTMLElement;
-  episodesTitle: HTMLElement;
-  episodesContent: HTMLElement;
-  playerTitle: HTMLElement;
-  playerFrame: HTMLIFrameElement;
-  prevEpBtn: HTMLButtonElement;
-  nextEpBtn: HTMLButtonElement;
-  serverSelect: HTMLSelectElement;
-  playerBackText: HTMLElement;
-}
+// Favorites Types
+export type FavoritesMap = Record<string, MediaItem>;
 
 export type ViewName = 'home' | 'category' | 'detail' | 'episodes' | 'player' | 'favs';
 
-export interface ViewRefs {
-  [key: string]: HTMLElement;
-  home: HTMLElement;
-  category: HTMLElement;
-  detail: HTMLElement;
-  episodes: HTMLElement;
-  player: HTMLElement;
-  favs: HTMLElement;
-}
+export type ViewRefs = Record<ViewName, HTMLElement>;
 
-// ── Callback Types ─────────────────────
+// Callback Types
 export type ShowViewCallback = (name: ViewName) => Promise<void> | void;
-export type OpenDetailCallback = (id: number, type: 'movie' | 'tv', resume?: PendingTvResume) => void;
-export type OpenSeasonCallback = (season: number, title: string, autoPlayEpisode?: number) => void;
-export type OpenAnimeCallback = (id: number) => void;
-export type OpenAnimeEpisodeCallback = (index: number, title: string) => void;
-export type OpenAnimeEpisodesCallback = (title: string) => void;
 
 export interface ViewCallbacks {
   onShowView: ShowViewCallback;
   onOpenCategory: (id: string) => void;
-  onOpenDetail: OpenDetailCallback;
-  onOpenSeason: OpenSeasonCallback;
-  onOpenAnime: OpenAnimeCallback;
-  onOpenAnimeEpisode: OpenAnimeEpisodeCallback;
-  onOpenAnimeEpisodes: OpenAnimeEpisodesCallback;
+  onOpenDetail: (id: number, type: 'movie' | 'tv', resume?: PendingTvResume | true) => void;
+  onOpenSeason: (season: number, title: string, autoPlayEpisode?: number) => void;
+  onOpenAnime: (id: number) => void;
+  onOpenAnimeEpisode: (index: number, title: string) => void;
+  onOpenAnimeEpisodes: (title: string) => void;
   onPlayEpisode: (index: number, title: string) => void;
 }
 
-// ── Home Row Types ─────────────────────
+// Home Row Types
 export interface HomeRowConfig {
   id: string;
   title: string;
   path: string;
 }
 
-// ── Toast Types ────────────────────────
+// Toast Types
 export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
 export interface ToastConfig {

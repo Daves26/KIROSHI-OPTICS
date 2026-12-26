@@ -106,6 +106,21 @@ describe('featured movies and series', () => {
     expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
   })
 
+  it('saves the manual pause and lets the user resume rotation', async () => {
+    fakeImages()
+    await ready()
+    vi.useFakeTimers()
+    visibility(true)
+    el('heroPause').click()
+    expect(localStorage.getItem('kiroshi_pause')).toBe('yes')
+    expect(el('heroPause').getAttribute('aria-label')).toBe('Resume rotation')
+    vi.advanceTimersByTime(12000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/movie/335984')
+    el('heroPause').click()
+    vi.advanceTimersByTime(8000)
+    expect(el('heroDetails').getAttribute('href')).toBe('#/tv/1396')
+  })
+
   it('rotates only when visible and resets after manual navigation', async () => {
     fakeImages()
     await ready()

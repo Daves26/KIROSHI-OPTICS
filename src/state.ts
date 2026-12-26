@@ -1,10 +1,6 @@
-// ═══════════════════════════════════════
-// STATE MANAGEMENT — App state + localStorage
-// ═══════════════════════════════════════
-
 import type {
   AppState,
-  MediaItem,
+  MediaItem, MediaType,
   ContinueWatchingItem,
   ContinueWatchingMap,
   PlaybackPosition,
@@ -12,7 +8,7 @@ import type {
 } from './types.js'
 import { DEFAULT_SOURCE, LS_FAVS_KEY, LS_SOURCE_KEY, LS_WATCHING_KEY, SOURCES } from './constants.js'
 
-// ── App State ─────────────────────────
+// App State
 export const state: AppState = {
   currentSerieId: null,
   currentSerieType: null,
@@ -30,10 +26,9 @@ export const state: AppState = {
   // Pending resume (for Continue Watching)
   pendingAnimeResume: null, // { episodeIndex, title }
   _playerSrcBeforeSearch: '',
-  _totalSeasons: null,
 }
 
-// ── Source Management ─────────────────
+// Source Management
 let unsavedSource: string | null = null
 
 export function isRegisteredSource(key: string | null): key is string {
@@ -68,8 +63,8 @@ export function setActiveSource(key: string): void {
   }
 }
 
-// ── Favorites Management ──────────────
-export function mediaKey(item: Pick<MediaItem, 'id' | 'media_type'>): string {
+// Favorites Management
+export function mediaKey(item: { id: number; media_type: MediaType | 'person' }): string {
   return `${item.media_type === 'anime' ? 'anilist' : 'tmdb'}:${item.media_type}:${item.id}`
 }
 
@@ -92,23 +87,20 @@ export function getFavorites(): FavoritesMap {
   }
 }
 
+function writeFavorites(items?: FavoritesMap): void {
+  if (items) localStorage.setItem(LS_FAVS_KEY, JSON.stringify(items))
+  else localStorage.removeItem(LS_FAVS_KEY)
+  window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
+}
+
 export function toggleFavorite(item: MediaItem): boolean {
   const favs = getFavorites()
   const key = mediaKey(item)
-  const wasFav = !!favs[key]
-
-  if (wasFav) {
-    delete favs[key]
-  } else {
-    favs[key] = item
-  }
-
-  localStorage.setItem(LS_FAVS_KEY, JSON.stringify(favs))
-
-  // Dispatch custom event for real-time UI updates
-  window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
-
-  return !wasFav
+  const adding = !favs[key]
+  if (adding) favs[key] = item
+  else delete favs[key]
+  writeFavorites(favs)
+  return adding
 }
 
 export function isFavorite(item: Pick<MediaItem, 'id' | 'media_type'>): boolean {
@@ -118,21 +110,25 @@ export function isFavorite(item: Pick<MediaItem, 'id' | 'media_type'>): boolean 
 export function removeFromFavorites(item: Pick<MediaItem, 'id' | 'media_type'>): boolean {
   const favs = getFavorites()
   const key = mediaKey(item)
-  if (favs[key]) {
-    delete favs[key]
-    localStorage.setItem(LS_FAVS_KEY, JSON.stringify(favs))
-    window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
-    return true
-  }
-  return false
+  if (!favs[key]) return false
+  delete favs[key]
+  writeFavorites(favs)
+  return true
+}
+
+export function restoreFavorite(item: MediaItem, index: number) {
+  const entries = Object.entries(getFavorites())
+  const key = mediaKey(item)
+  if (entries.some(([id]) => id === key)) return
+  entries.splice(index, 0, [key, item])
+  writeFavorites(Object.fromEntries(entries))
 }
 
 export function clearFavorites(): void {
-  localStorage.removeItem(LS_FAVS_KEY)
-  window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
+  writeFavorites()
 }
 
-// ── Continue Watching ─────────────────
+// Continue Watching
 function readWatchingHistory(): ContinueWatchingMap | null {
   let raw: string | null
   try {
@@ -168,10 +164,14 @@ function writeWatchingHistory(data: ContinueWatchingMap): boolean {
   return true
 }
 
+export function historyEntry(id: string) {
+  return readWatchingHistory()?.[id]
+}
+
 export function getContinueWatching(): ContinueWatchingItem[] {
   const data = readWatchingHistory() ?? {}
   // Return sorted by last watched (most recent first), limit 20
-  return Object.values(data)
+  return Object.values(data).filter(item => !item.hidden)
     .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
     .slice(0, 20)
 }
@@ -217,6 +217,13 @@ export function savePlaybackPosition(item: WatchingSelection, position: Playback
     entry.episodePositions = { ...entry.episodePositions, [episodeKey(item)]: position }
   }
   writeWatchingHistory(data)
+}
+
+export function hideFromContinueWatching(id: string): boolean {
+  const data = readWatchingHistory()
+  if (!data?.[id]) return false
+  data[id].hidden = true
+  return writeWatchingHistory(data)
 }
 
 export function removeFromContinueWatching(id: string): boolean {

@@ -1,24 +1,44 @@
-import type { DomRefs, ViewCallbacks } from '../types.js'
+import type { ViewCallbacks } from '../types.js'
 
-// Shared references across view modules
-export let dom: Partial<DomRefs> = {}
-export let onShowView: ViewCallbacks['onShowView']
-export let onOpenDetail: ViewCallbacks['onOpenDetail']
-export let onOpenCategory: ViewCallbacks['onOpenCategory']
-export let onOpenSeason: ViewCallbacks['onOpenSeason']
-export let onPlayEpisode: ViewCallbacks['onPlayEpisode']
-export let onOpenAnime: ViewCallbacks['onOpenAnime']
-export let onOpenAnimeEpisode: ViewCallbacks['onOpenAnimeEpisode']
-export let onOpenAnimeEpisodes: ViewCallbacks['onOpenAnimeEpisodes']
+export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
+  return document.getElementById(id) as T
+}
 
-export function initViewContext(domRefs: DomRefs, callbacks: ViewCallbacks): void {
-  dom = domRefs
-  onShowView = callbacks.onShowView
-  onOpenDetail = callbacks.onOpenDetail
-  onOpenCategory = callbacks.onOpenCategory
-  onOpenSeason = callbacks.onOpenSeason
-  onPlayEpisode = callbacks.onPlayEpisode
-  onOpenAnime = callbacks.onOpenAnime
-  onOpenAnimeEpisode = callbacks.onOpenAnimeEpisode
-  onOpenAnimeEpisodes = callbacks.onOpenAnimeEpisodes
+export function collectDom() {
+  return {
+    homeRows: byId('homeRows'),
+    categoryTitle: byId('categoryTitle'),
+    categoryGrid: byId('categoryGrid'),
+    categoryStatus: byId('categoryStatus'),
+    categoryMore: byId<HTMLButtonElement>('categoryMore'),
+    categorySentinel: byId('categorySentinel'),
+    hero: byId('hero'),
+    searchInput: byId<HTMLInputElement>('searchInput'),
+    clearBtn: byId<HTMLButtonElement>('clearBtn'),
+    searchResults: byId('searchResults'),
+    resultsGrid: byId('resultsGrid'),
+    resultsTitle: byId('resultsTitle'),
+    resultsCount: byId('resultsCount'),
+    loadMore: byId('loadMore'),
+    loadMoreBtn: byId<HTMLButtonElement>('loadMoreBtn'),
+    favsGrid: byId('favsGrid'),
+    detailContent: byId('detailContent'),
+    episodesTitle: byId('episodesTitle'),
+    episodesContent: byId('episodesContent'),
+    playerTitle: byId('playerTitle'),
+    playerFrame: byId<HTMLIFrameElement>('playerFrame'),
+    prevEpBtn: byId<HTMLButtonElement>('prevEp'),
+    nextEpBtn: byId<HTMLButtonElement>('nextEp'),
+    serverSelect: byId<HTMLSelectElement>('serverSelect'),
+    playerBackText: byId('playerBackText'),
+  }
+}
+
+export type DomRefs = ReturnType<typeof collectDom>
+export let dom: DomRefs
+export let actions: ViewCallbacks
+
+export function initViewContext(elements: DomRefs, callbacks: ViewCallbacks): void {
+  dom = elements
+  actions = callbacks
 }

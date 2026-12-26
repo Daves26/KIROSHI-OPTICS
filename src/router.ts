@@ -1,48 +1,44 @@
-// ═══════════════════════════════════════
-// ROUTER — View transitions & navigation
-// ═══════════════════════════════════════
-
-import type { ViewName, ViewRefs, TmdbDetailResponse, NormalizedAnime, MediaType, AppState } from './types.js'
-import { CLASSES, TITLES } from './constants.js'
+import type { ViewName, ViewRefs, TmdbDetailResponse, AppState } from './types.js'
+import { CLASSES, SITE_NAME, IMG_BASE } from './constants.js'
 import { getCategory } from './categories.js'
 
 // View references (injected by main)
 let views: ViewRefs = {} as ViewRefs
 
-// Track last dynamic title for restoration when navigating back from player
-let lastDetailTitle: string | null = null
-let lastEpisodesTitle: string | null = null
-let lastCategoryTitle: string | null = null
-
-// Track last player src to restore after watchlist/other overlays
-let lastPlayerSrc = ''
-let lastPlayerTitle: string | null = null
+const titles: Partial<Record<ViewName, string>> = {
+  home: SITE_NAME + ' — See the Unseen',
+  favs: 'Watchlist — ' + SITE_NAME,
+}
+const jsonLd = document.getElementById('jsonLd')
+const defaultSchema = jsonLd?.textContent ?? ''
 let navigation = 0
 
 export type Route =
   | { kind: 'home' | 'watchlist' | 'invalid' }
   | { kind: 'search'; query: string }
-  | { kind: 'anime'; id: number }
+  | { kind: 'anime'; id: number; episodes?: boolean; episode?: number }
   | { kind: 'category'; id: string }
-  | { kind: 'detail'; type: 'movie' | 'tv'; id: number; season?: number }
+  | { kind: 'detail'; type: 'movie' | 'tv'; id: number; season?: number; episode?: number; play?: boolean }
 
 export function parseRoute(hash: string): Route {
   if (!hash || hash === '#/') return { kind: 'home' }
   if (hash === '#/watchlist') return { kind: 'watchlist' }
   if (hash.startsWith('#/search/')) {
     try {
-      const query = decodeURIComponent(hash.slice(9)).trim()
+      const query = decodeURIComponent(hash.slice(9).split('?')[0]!).trim()
       if (query) return { kind: 'search', query }
     } catch { return { kind: 'invalid' } }
   }
   const category = /^#\/category\/([a-z0-9-]+)$/.exec(hash)
   if (category?.[1] && getCategory(category[1])) return { kind: 'category', id: category[1] }
-  const anime = /^#\/anime\/([1-9]\d*)$/.exec(hash)
-  if (anime) return { kind: 'anime', id: Number(anime[1]) }
-  const detail = /^#\/(movie|tv)\/([1-9]\d*)(?:\/season\/([1-9]\d*))?$/.exec(hash)
-  if (detail && (detail[1] === 'tv' || !detail[3])) {
-    return { kind: 'detail', type: detail[1] as 'movie' | 'tv', id: Number(detail[2]), ...(detail[3] ? { season: Number(detail[3]) } : {}) }
-  }
+  const anime = /^#\/anime\/([1-9]\d*)(?:\/(episodes)|\/episode\/([1-9]\d*))?$/.exec(hash)
+  if (anime) return { kind: 'anime', id: Number(anime[1]), ...(anime[2] ? { episodes: true } : {}), ...(anime[3] ? { episode: Number(anime[3]) } : {}) }
+  const movie = /^#\/movie\/([1-9]\d*)\/play$/.exec(hash)
+  if (movie) return { kind: 'detail', type: 'movie', id: Number(movie[1]), play: true }
+  const tv = /^#\/tv\/([1-9]\d*)\/season\/(0|[1-9]\d*)(?:\/episode\/([1-9]\d*))?$/.exec(hash)
+  if (tv) return { kind: 'detail', type: 'tv', id: Number(tv[1]), season: Number(tv[2]), ...(tv[3] ? { episode: Number(tv[3]) } : {}) }
+  const detail = /^#\/(movie|tv)\/([1-9]\d*)$/.exec(hash)
+  if (detail) return { kind: 'detail', type: detail[1] as 'movie' | 'tv', id: Number(detail[2]) }
   return { kind: 'invalid' }
 }
 
@@ -51,21 +47,19 @@ export function routeForView(view: ViewName, state: AppState): string | null {
   if (view === 'category') return state.currentCategoryId ? `#/category/${state.currentCategoryId}` : null
   if (view === 'favs') return '#/watchlist'
   if (view === 'detail' || view === 'episodes' || view === 'player') {
-    if (state.currentAnimeId) return `#/anime/${state.currentAnimeId}`
+    if (state.currentAnimeId) {
+      const base = '#/anime/' + state.currentAnimeId
+      const episode = state.currentAnimeEpisodes[state.currentAnimeEpIndex ?? -1]
+      return base + (view === 'player' && episode ? '/episode/' + episode.number : view === 'episodes' ? '/episodes' : '')
+    }
     if (!state.currentSerieId || !state.currentSerieType) return null
-    const base = `#/${state.currentSerieType}/${state.currentSerieId}`
-    return (view === 'episodes' || view === 'player' && state.currentSerieType === 'tv') && state.currentSerieType === 'tv' && state.currentSeason
-      ? `${base}/season/${state.currentSeason}` : base
+    const base = '#/' + state.currentSerieType + '/' + state.currentSerieId
+    if (state.currentSerieType === 'movie') return base + (view === 'player' ? '/play' : '')
+    if (view === 'detail' || state.currentSeason == null) return base
+    const episode = state.currentEpisodes[state.currentEpIndex ?? -1]
+    return base + '/season/' + state.currentSeason + (view === 'player' && episode ? '/episode/' + episode.episode_number : '')
   }
   return null
-}
-
-export function savePlayerSrc(src: string): void {
-  lastPlayerSrc = src
-}
-
-export function getLastPlayerSrc(): string {
-  return lastPlayerSrc
 }
 
 export function initRouter(viewRefs: ViewRefs): void {
@@ -86,12 +80,8 @@ export function showView(name: ViewName, onPlayerExit?: () => void): Promise<voi
   const version = ++navigation
   const same = views[name]?.classList.contains(CLASSES.VIEW_ACTIVE)
   if (name !== 'player' && views.player?.classList.contains(CLASSES.VIEW_ACTIVE)) onPlayerExit?.()
-  const titles = {
-    home: TITLES.home, favs: TITLES.favs, category: lastCategoryTitle,
-    detail: lastDetailTitle, episodes: lastEpisodesTitle, player: lastPlayerTitle,
-  }
-  document.title = titles[name] || TITLES.home
-  if (name !== 'detail') resetJsonLd()
+  document.title = titles[name] || titles.home!
+  if (name !== 'detail' && jsonLd) jsonLd.textContent = defaultSchema
 
   function update(): void {
     if (version !== navigation) return
@@ -115,82 +105,26 @@ export function showView(name: ViewName, onPlayerExit?: () => void): Promise<voi
   return Promise.resolve()
 }
 
-export function setDetailTitle(name: string): void {
-  lastDetailTitle = TITLES.detail(name)
-  document.title = lastDetailTitle
+export function setViewTitle(view: ViewName, title: string): void {
+  document.title = titles[view] = title + ' — ' + SITE_NAME
 }
 
-export function setCategoryTitle(name: string): void {
-  lastCategoryTitle = `${name} — KIROSHI OPTICS`
-  document.title = lastCategoryTitle
-}
-
-export function setEpisodesTitle(name: string, season: number): void {
-  lastEpisodesTitle = TITLES.episodes(name, season)
-  document.title = lastEpisodesTitle
-}
-
-export function setPlayerTitle(title: string): void {
-  lastPlayerTitle = TITLES.player(title)
-  document.title = lastPlayerTitle
-}
-
-// Default JSON-LD schema for non-detail views
-const DEFAULT_JSONLD: string = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "KIROSHI OPTICS",
-  "url": "https://kiroshi.vercel.app",
-  "description": "A sleek movie and series streaming catalog powered by TMDB.",
-  "potentialAction": {
-    "@type": "SearchAction",
-    "target": "https://kiroshi.vercel.app/#/search/{query}",
-    "query-input": "required name=query"
-  }
-})
-
-export function updateJsonLd(
-  type: MediaType,
-  data: TmdbDetailResponse | (NormalizedAnime & { genres?: Array<{ name: string }> })
-): void {
-  const el = document.getElementById('jsonLd')
-  if (!el || !data) return
-
-  const schema = type === 'movie' ? {
-    "@context": "https://schema.org",
-    "@type": "Movie",
-    "name": (data as TmdbDetailResponse).title ?? '',
-    "description": (data as TmdbDetailResponse).overview ?? '',
-    "image": (data as TmdbDetailResponse).poster_path ? `https://image.tmdb.org/t/p/w500${(data as TmdbDetailResponse).poster_path}` : undefined,
-    "datePublished": (data as TmdbDetailResponse).release_date?.slice(0, 4),
-    "genre": (data as TmdbDetailResponse).genres?.map(g => g.name).join(', '),
-    "aggregateRating": (data as TmdbDetailResponse).vote_average ? {
-      "@type": "AggregateRating",
-      "ratingValue": (data as TmdbDetailResponse).vote_average!.toFixed(1),
-      "bestRating": "10"
+export function updateJsonLd(type: 'movie' | 'tv', data: TmdbDetailResponse): void {
+  if (!jsonLd) return
+  const movie = type === 'movie'
+  jsonLd.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': movie ? 'Movie' : 'TVSeries',
+    name: (movie ? data.title : data.name ?? data.title) ?? '',
+    description: data.overview ?? '',
+    image: data.poster_path ? IMG_BASE + '/w500' + data.poster_path : undefined,
+    datePublished: (movie ? data.release_date : data.first_air_date)?.slice(0, 4),
+    genre: data.genres?.map(g => g.name).join(', '),
+    numberOfSeasons: movie ? undefined : data.number_of_seasons,
+    aggregateRating: data.vote_average ? {
+      '@type': 'AggregateRating',
+      ratingValue: data.vote_average.toFixed(1),
+      bestRating: '10',
     } : undefined,
-  } : {
-    "@context": "https://schema.org",
-    "@type": "TVSeries",
-    "name": (data as TmdbDetailResponse).name ?? (data as NormalizedAnime).title ?? '',
-    "description": (data as TmdbDetailResponse).overview ?? (data as NormalizedAnime).overview ?? '',
-    "image": (data as TmdbDetailResponse).poster_path ? `https://image.tmdb.org/t/p/w500${(data as TmdbDetailResponse).poster_path}` : undefined,
-    "datePublished": (data as TmdbDetailResponse).first_air_date?.slice(0, 4),
-    "genre": (data as TmdbDetailResponse).genres?.map((g: any) => typeof g === 'string' ? g : g.name).join(', ') ?? (data as NormalizedAnime).genres?.join(', '),
-    "numberOfSeasons": (data as TmdbDetailResponse).number_of_seasons,
-    "aggregateRating": (data as TmdbDetailResponse).vote_average ? {
-      "@type": "AggregateRating",
-      "ratingValue": (data as TmdbDetailResponse).vote_average!.toFixed(1),
-      "bestRating": "10"
-    } : undefined,
-  }
-
-  el.textContent = JSON.stringify(schema)
-}
-
-function resetJsonLd(): void {
-  const el = document.getElementById('jsonLd')
-  if (el) {
-    el.textContent = DEFAULT_JSONLD
-  }
+  })
 }

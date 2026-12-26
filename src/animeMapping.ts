@@ -7,6 +7,11 @@ import indexJson from './anime-tmdb.json?raw'
 type Segment = [id: number, season: number | null, first: number, last: number | null, targetFirst: number]
 const index: Record<number, Segment[]> = JSON.parse(indexJson)
 
+export function mappedMovie(id: number): number | undefined {
+  const segments = index[id]
+  return segments?.length === 1 && segments[0]?.[1] === null ? segments[0][0] : undefined
+}
+
 interface Target {
   id: number
   season: number | null

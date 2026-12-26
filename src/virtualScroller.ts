@@ -7,6 +7,8 @@ export class VirtualScroller<T> {
   private readonly top = document.createElement('div')
   private readonly bottom = document.createElement('div')
   private readonly resizeObserver: ResizeObserver
+  private measureFrame = 0
+  private sample?: Element
   private frame = 0
   private rowHeight = 360
   private columns = 1
@@ -24,14 +26,19 @@ export class VirtualScroller<T> {
     container.style.rowGap = '0px'
     this.grid.style.gridColumn = '1 / -1'
     this.grid.style.display = 'grid'
+    this.grid.setAttribute('role', 'list')
+    this.grid.addEventListener('focusout', this.schedule)
     this.top.style.gridColumn = '1 / -1'
     this.bottom.style.gridColumn = '1 / -1'
     container.replaceChildren(this.top, this.grid, this.bottom)
     let observedWidth = container.clientWidth
-    this.resizeObserver = new ResizeObserver(() => {
-      if (container.clientWidth !== observedWidth) {
+    this.resizeObserver = new ResizeObserver(entries => {
+      if (container.clientWidth !== observedWidth || entries.some(e => e.target === this.sample)) {
         observedWidth = container.clientWidth
-        this.measure()
+        if (!this.measureFrame) this.measureFrame = requestAnimationFrame(() => {
+          this.measureFrame = 0
+          this.measure()
+        })
       }
     })
     this.resizeObserver.observe(container)
@@ -47,7 +54,8 @@ export class VirtualScroller<T> {
     // Posters have a 2:3 aspect ratio; allow space for the metadata below.
     const css = (name: string) => parseFloat(styles.getPropertyValue?.(name) || '')
     this.gap = css('--row-gap') || parseFloat(styles.rowGap) || 0
-    const rowHeight = width * 1.5 + (css('--info-height') || 105) + this.gap
+    const measured = this.sample?.getBoundingClientRect().height
+    const rowHeight = (measured || width * 1.5 + (css('--info-height') || 105)) + this.gap
     if (rowHeight !== this.rowHeight) {
       this.rowHeight = rowHeight
       for (const card of this.grid.children) {
@@ -67,8 +75,11 @@ export class VirtualScroller<T> {
   }
 
   private buildCards(start: number, end: number): HTMLElement[] {
-    return this.items.slice(start, end).map(item => {
+    return this.items.slice(start, end).map((item, index) => {
       const card = this.renderCard(item)
+      card.setAttribute('role', 'listitem')
+      card.setAttribute('aria-posinset', String(start + index + 1))
+      card.setAttribute('aria-setsize', String(this.items.length))
       card.style.minHeight = `${this.rowHeight - this.gap}px`
       return card
     })
@@ -77,8 +88,14 @@ export class VirtualScroller<T> {
   render(): void {
     const offset = this.container.getBoundingClientRect().top
     const rows = Math.ceil(this.items.length / this.columns)
-    const firstRow = Math.min(rows, Math.max(0, Math.floor((-offset - window.innerHeight) / this.rowHeight)))
-    const lastRow = Math.max(firstRow, Math.min(rows, Math.ceil((-offset + window.innerHeight * 2) / this.rowHeight)))
+    let firstRow = Math.min(rows, Math.max(0, Math.floor((-offset - window.innerHeight) / this.rowHeight)))
+    let lastRow = Math.max(firstRow, Math.min(rows, Math.ceil((-offset + window.innerHeight * 2) / this.rowHeight)))
+    const focused = document.activeElement?.closest('[aria-posinset]')
+    if (focused && this.grid.contains(focused)) {
+      const row = Math.floor((Number(focused.getAttribute('aria-posinset')) - 1) / this.columns)
+      firstRow = Math.min(firstRow, row)
+      lastRow = Math.max(lastRow, row + 1)
+    }
     const start = Math.min(this.items.length, firstRow * this.columns)
     const end = Math.min(this.items.length, lastRow * this.columns)
     if (start !== this.start || end !== this.end) {
@@ -94,11 +111,23 @@ export class VirtualScroller<T> {
       this.start = start
       this.end = end
     }
+    const sample = this.grid.querySelector('.card-open') ?? undefined
+    if (sample !== this.sample) {
+      if (this.sample) this.resizeObserver.unobserve?.(this.sample)
+      this.sample = sample
+      if (sample) this.resizeObserver.observe(sample)
+    }
+    for (const card of this.grid.children) {
+      if (card.getAttribute('aria-setsize') !== String(this.items.length))
+        card.setAttribute('aria-setsize', String(this.items.length))
+    }
     this.top.style.height = `${firstRow * this.rowHeight}px`
     this.bottom.style.height = `${(rows - lastRow) * this.rowHeight}px`
   }
 
   destroy(): void {
+    this.grid.removeEventListener('focusout', this.schedule)
+    cancelAnimationFrame(this.measureFrame)
     cancelAnimationFrame(this.frame)
     this.resizeObserver.disconnect()
     this.container.style.rowGap = this.originalRowGap

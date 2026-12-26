@@ -17,9 +17,7 @@ export function getCategory(id: string): Category | undefined {
   return CATEGORIES.find(category => category.id === id)
 }
 
-export function categoryItemKey(item: CategoryItem): string {
-  return `${item.media_type === 'anime' ? 'anilist' : 'tmdb'}:${item.media_type}:${item.id}`
-}
+export { mediaKey as categoryItemKey } from './state.js'
 
 export async function fetchCategoryPage(category: Category, page: number): Promise<{ items: CategoryItem[]; hasMore: boolean }> {
   if (category.provider === 'anilist') {
