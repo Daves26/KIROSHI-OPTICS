@@ -15,5 +15,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:run
+      # A synthetic token keeps the real catalog code in the budget measurement.
+      # It is not used for any network request or production deployment.
       - run: npm run build
+        env:
+          VITE_TMDB_ACCESS_TOKEN: catalog-ci-fixture-only
       - run: node scripts/check-build-budget.mjs
