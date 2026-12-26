@@ -68,60 +68,113 @@ export function mediaKey(item: { id: number; media_type: MediaType | 'person' })
   return `${item.media_type === 'anime' ? 'anilist' : 'tmdb'}:${item.media_type}:${item.id}`
 }
 
-export function getFavorites(): FavoritesMap {
-  try {
-    const stored = JSON.parse(localStorage.getItem(LS_FAVS_KEY) || '{}') as FavoritesMap
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {}
-    const migrated: FavoritesMap = {}
-    let changed = false
-    for (const [key, item] of Object.entries(stored)) {
-      if (!item || !Number.isInteger(item.id) || !['movie', 'tv', 'anime'].includes(item.media_type)) continue
-      const newKey = mediaKey(item)
-      migrated[newKey] = item
-      if (key !== newKey) changed = true
-    }
-    if (changed) localStorage.setItem(LS_FAVS_KEY, JSON.stringify(migrated))
-    return migrated
-  } catch {
-    return {}
+// Retain the original values on disk, even if a damaged row cannot be displayed.
+interface FavoriteRow { key: string; value: unknown; item?: MediaItem }
+
+function readableFavorite(value: unknown): MediaItem | undefined {
+  if (!value || typeof value !== 'object') return
+  const v = value as Record<string, unknown>
+  const { id, media_type } = v
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 ||
+      (media_type !== 'movie' && media_type !== 'tv' && media_type !== 'anime')) return
+  const title = typeof v.title === 'string' && v.title.trim() ? v.title : v.name
+  if (typeof title !== 'string' || !title.trim()) return
+  const date = typeof v.release_date === 'string' ? v.release_date : v.first_air_date
+  // Optional metadata from older versions may have a different shape.
+  return {
+    id, media_type, title,
+    overview: typeof v.overview === 'string' ? v.overview : undefined,
+    poster_path: typeof v.poster_path === 'string' ? v.poster_path :
+      typeof v.posterUrl !== 'string' && typeof v.backdrop_path === 'string' ? v.backdrop_path : undefined,
+    posterUrl: typeof v.posterUrl === 'string' ? v.posterUrl : undefined,
+    year: typeof v.year === 'string' || typeof v.year === 'number' ? String(v.year) :
+      typeof date === 'string' ? date.slice(0, 4) : undefined,
+    rating: typeof v.rating === 'string' ? v.rating : undefined,
+    vote_average: typeof v.vote_average === 'number' && Number.isFinite(v.vote_average) ? v.vote_average : undefined,
   }
 }
 
-function writeFavorites(items?: FavoritesMap): void {
-  if (items) localStorage.setItem(LS_FAVS_KEY, JSON.stringify(items))
+function encodeRows(rows: FavoriteRow[]): string {
+  return JSON.stringify(Object.fromEntries(rows.map(row => [row.key, row.value])))
+}
+
+function readFavoriteRows(migrate = false): FavoriteRow[] {
+  const raw = localStorage.getItem(LS_FAVS_KEY)
+  if (raw === null) return []
+  const stored: unknown = JSON.parse(raw)
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Unreadable watchlist')
+  const rows = Object.entries(stored).map(([key, value]) => ({ key, value, item: readableFavorite(value) }))
+  // Migrate only when every key is unambiguous. Never overwrite an existing opaque record.
+  const keys = rows.map(row => row.item ? mediaKey(row.item) : row.key)
+  if (keys.some((key, i) => key !== rows[i]!.key) && new Set(keys).size === rows.length) {
+    rows.forEach((row, i) => { row.key = keys[i]! })
+    if (migrate) {
+      try { localStorage.setItem(LS_FAVS_KEY, encodeRows(rows)) } catch { /* Still usable read-only, e.g. storage full. */ }
+    }
+  }
+  return rows
+}
+
+export function readWatchlist() {
+  try {
+    const items: FavoritesMap = {}
+    let unreadable = 0
+    for (const { item } of readFavoriteRows(true)) {
+      if (item) items[mediaKey(item)] = item
+      else unreadable++
+    }
+    return { items, unreadable }
+  } catch {
+    // A failed read is not an empty watchlist. Mutators use the throwing reader above.
+    return null
+  }
+}
+
+export function getFavorites(): FavoritesMap {
+  return readWatchlist()?.items ?? {}
+}
+
+function writeFavorites(rows?: FavoriteRow[]): void {
+  if (rows) localStorage.setItem(LS_FAVS_KEY, encodeRows(rows))
   else localStorage.removeItem(LS_FAVS_KEY)
   window.dispatchEvent(new StorageEvent('storage', { key: LS_FAVS_KEY }))
 }
 
+function matchingRow(row: FavoriteRow, key: string): boolean {
+  return !!row.item && mediaKey(row.item) === key
+}
+
 export function toggleFavorite(item: MediaItem): boolean {
-  const favs = getFavorites()
-  const key = mediaKey(item)
-  const adding = !favs[key]
-  if (adding) favs[key] = item
-  else delete favs[key]
-  writeFavorites(favs)
-  return adding
+  const rows = readFavoriteRows(), key = mediaKey(item)
+  if (rows.some(row => matchingRow(row, key))) {
+    writeFavorites(rows.filter(row => !matchingRow(row, key)))
+    return false
+  }
+  if (rows.some(row => row.key === key)) throw new Error('Stored watchlist entry cannot be replaced')
+  rows.push({ key, value: item, item })
+  writeFavorites(rows)
+  return true
 }
 
 export function isFavorite(item: Pick<MediaItem, 'id' | 'media_type'>): boolean {
   return !!getFavorites()[mediaKey(item)]
 }
 
-export function removeFromFavorites(item: Pick<MediaItem, 'id' | 'media_type'>): boolean {
-  const favs = getFavorites()
-  const key = mediaKey(item)
-  if (!favs[key]) return false
-  delete favs[key]
-  writeFavorites(favs)
-  return true
-}
-
-export function restoreFavorite(item: MediaItem, index: number) {
-  const entries = Object.entries(getFavorites())
-  const key = mediaKey(item)
-  if (entries.some(([id]) => id === key)) return
-  entries.splice(index, 0, [key, item])
-  writeFavorites(Object.fromEntries(entries))
+export function removeFavoriteWithUndo(item: Pick<MediaItem, 'id' | 'media_type'>): (() => void) | null {
+  const rows = readFavoriteRows(), key = mediaKey(item)
+  const removed = rows.map((row, index) => ({ row, index })).filter(({ row }) => matchingRow(row, key))
+  if (!removed.length) return null
+  writeFavorites(rows.filter(row => !matchingRow(row, key)))
+  // Undo restores the original records, not the sanitized view, and keeps newer additions.
+  return () => {
+    const latest = readFavoriteRows()
+    if (latest.some(row => matchingRow(row, key))) return
+    for (const { row, index } of removed) {
+      if (latest.some(other => other.key === row.key)) throw new Error('Stored watchlist entry cannot be replaced')
+      latest.splice(index, 0, row)
+    }
+    writeFavorites(latest)
+  }
 }
 
 export function clearFavorites(): void {

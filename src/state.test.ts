@@ -25,9 +25,9 @@ import {
   getFavorites,
   toggleFavorite,
   isFavorite,
-  removeFromFavorites,
+  removeFavoriteWithUndo,
   clearFavorites,
-  getContinueWatching, historyEntry, hideFromContinueWatching, restoreFavorite,
+  getContinueWatching, historyEntry, hideFromContinueWatching,
   saveContinueWatching,
   removeFromContinueWatching,
   getActiveSource,
@@ -54,9 +54,10 @@ describe('state.ts', () => {
     const item = { id: 1, title: 'A', media_type: 'movie' as const }
     toggleFavorite(item)
     toggleFavorite({ ...item, id: 2 })
-    removeFromFavorites(item)
+    const restore = removeFavoriteWithUndo(item)
     toggleFavorite({ ...item, id: 3 })
-    restoreFavorite(item, 0)
+    expect(restore).toBeTypeOf('function')
+    restore!()
     expect(Object.values(getFavorites()).map(i => i.id)).toEqual([1,2,3])
   })
 
@@ -67,7 +68,7 @@ describe('state.ts', () => {
       toggleFavorite(movie)
       toggleFavorite(anime)
       expect(Object.keys(getFavorites())).toEqual(['tmdb:movie:42', 'anilist:anime:42'])
-      removeFromFavorites(movie)
+      removeFavoriteWithUndo(movie)
       expect(isFavorite(anime)).toBe(true)
     })
 
@@ -100,16 +101,16 @@ describe('state.ts', () => {
       expect(window.dispatchEvent).toHaveBeenCalledWith(expect.any(Event))
     })
 
-    it('removeFromFavorites returns true when item exists', () => {
+    it('removeFavoriteWithUndo returns an undo action when item exists', () => {
       const item = { id: 789, title: 'Test', media_type: 'movie' as const }
       toggleFavorite(item)
 
-      expect(removeFromFavorites(item)).toBe(true)
+      expect(removeFavoriteWithUndo(item)).toBeTypeOf('function')
       expect(isFavorite(item)).toBe(false)
     })
 
-    it('removeFromFavorites returns false when item does not exist', () => {
-      expect(removeFromFavorites({ id: 999, media_type: 'movie' })).toBe(false)
+    it('removeFavoriteWithUndo returns null when item does not exist', () => {
+      expect(removeFavoriteWithUndo({ id: 999, media_type: 'movie' })).toBeNull()
     })
 
     it('clearFavorites removes all favorites', () => {
