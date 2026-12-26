@@ -40,7 +40,7 @@ Run `npm run dev` and open the local URL printed by Vite. Restart the server aft
 | `G` | Return home |
 | `←` / `→` | Move between available episodes when the page has keyboard focus |
 
-The footer lets you disable `G` and `/`. An embedded player may handle its own keyboard commands.
+An embedded player may handle its own keyboard commands.
 
 Share a view by copying its URL. Examples include `#/category/popular-movies`, `#/search/naruto?format=anime&year=2002`, `#/movie/550/play`, `#/tv/46260/season/1/episode/3` and `#/anime/20/episodes`. A watchlist link opens the recipient’s own local list.
 

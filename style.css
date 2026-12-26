@@ -341,9 +341,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 #playerTitle, #episodesTitle { font-size: clamp(21px, 2vw, 29px) }
 .player-wrap { overflow: hidden; border-radius: 18px; box-shadow: 0 15px 46px var(--shadow); background: black; aspect-ratio: 16/9; width: 100%; max-height: 76svh }
 #playerFrame { display: block; width: 100%; height: 100%; border: 0 }
-.player-footer { margin-top: 22px }
 .cinezo-active .player-wrap { box-shadow: 0 0 0 1px #9d91ec4d, 0 15px 46px var(--shadow) }
-.cinezo-active .select-glass { border-color: color-mix(in srgb, var(--accent) 50%, transparent) }
 .watch-progress {
   display: block; border: none; appearance: none; width: 100%; min-width: 0; height: 5px;
   border-radius: 6px; overflow: hidden; background: var(--line); color: var(--accent);
@@ -355,12 +353,20 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   position: absolute; inset: auto 8px 9px; width: calc(100% - 16px);
   background: #06050dc9; color: #b1a5ff; box-shadow: 0 1px 5px #06050d99;
 }
-.source-selector { gap: 12px; justify-content: center }
-#sourceStatus { color: var(--muted); font-size: 13px }
-.select-glass { border: 1px solid var(--line); border-radius: 99px; background-color: var(--surface); padding: 10px 18px }
-.adblock-tip, .footer { text-align: center; font-size: 13px; color: var(--muted) }
-.adblock-tip { margin-top: 16px }
-.adblock-tip__link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
+.source-selector { margin-top: 12px; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 13px }
+.source-selector :is(button, select) {
+  height: 34px; padding: 0 11px; border-radius: 10px; font-weight: 500;
+  border: 1px solid var(--line); background: var(--surface);
+}
+.source-selector button, #sourceStatus { color: var(--muted) }
+.source-selector button:hover { background: var(--haze); color: var(--text) }
+#reloadSource { padding: 0; width: 34px }
+#reloadSource svg { width: 16px; height: 16px }
+@media (pointer: coarse) {
+  .source-selector :is(button, select) { height: 44px }
+  #reloadSource { width: 44px }
+}
+.footer { text-align: center; font-size: 13px; color: var(--muted) }
 .footer { padding: 24px 0 calc(22px + var(--bottom)) }
 .gh-link { width: fit-content; margin: auto; height: 40px; gap: 8px }
 
@@ -625,8 +631,6 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   .home-rows :is(.fav-btn, .remove-btn) { border: 1px solid ButtonText }
 }
 
-.footer label { display: block; margin-bottom: 14px; cursor: pointer }
-.footer input { accent-color: var(--accent); appearance: auto }
 .row-header, .result-meta { flex-wrap: wrap }
 #homeView:has(.search-results:not(.hidden)) #skipFeature { display: none }
 #homeView:has(.hero.unavailable) #skipFeature { display: none }
@@ -647,7 +651,7 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 }
 
 /* Catalog controls */
-.tools, .tools label, .movie-detail .actions, .source-selector {
+.tools, .tools label, .movie-detail .actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
 }
 .tools { margin: 0 0 22px; gap: 12px 20px; color: var(--muted); font-size: .875rem }
@@ -656,13 +660,11 @@ svg[aria-hidden] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   color: var(--text); height: 44px; border-radius: 22px; font-size: 1rem; max-width: 100%;
 }
 .tools label { max-width: 100%; min-height: 44px }
-.tools input[type=checkbox], .footer input { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--accent) }
+.tools input[type=checkbox] { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--accent) }
 .tools input:is(#year,#episodeNumber) { width: 6.5rem }
 .tools .glass { font-size: .875rem; min-height: 44px }
 .tools span:last-child { font-size: .8125rem }
 #categoryCount, #listCount { color: var(--text); font-weight: 600 }
-#frameStatus, #switchReason, #sourceHint { text-align: center; font-size: .875rem; color: var(--muted); margin-bottom: 12px }
-#switchReason { color: var(--accent) }
 #serverSelect { max-width: 100% }
 .episode-item { width: 100% }
 .episode-row { min-width: 0 }

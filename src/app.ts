@@ -290,15 +290,9 @@ window.addEventListener('storage', event => {
   if (!event.key || event.key === LS_WATCHING_KEY) refreshContinueWatchingRow()
 })
 
-const shortcuts = byId<HTMLInputElement>('shortcuts')
-try { shortcuts.checked = localStorage.getItem('kiroshi_keys') !== 'off' } catch {}
-shortcuts.onchange = () => {
-  try { localStorage.setItem('kiroshi_keys', shortcuts.checked ? 'on' : 'off') } catch {}
-}
 document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
   if (event.repeat && ['ArrowLeft','ArrowRight'].includes(event.key)) return
-  if (['g','/'].includes(event.key.toLowerCase()) && !shortcuts.checked) return
   if (event.key === 'Escape' && event.target === domRefs.searchInput) {
     event.preventDefault()
     if (domRefs.searchInput.value) cancelSearch()

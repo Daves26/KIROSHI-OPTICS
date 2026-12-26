@@ -18,17 +18,11 @@ let stopTracking: (() => void) | undefined
 let lookupTimer: number | undefined
 let slowTimer: number | undefined
 let currentSource = ''
-function message(id: string, text: string) {
-  const node = document.getElementById(id)
-  if (node) node.textContent = text
-}
-
 export function cancelPendingPlayback(): void {
   playbackRequest++
   window.clearTimeout(slowTimer)
   const other = document.getElementById('otherSource')
   if (other) other.hidden = true
-  if (controls?.playerFrame) controls.playerFrame.onload = null
   if (lookupTimer !== undefined) {
     window.clearTimeout(lookupTimer)
     lookupTimer = undefined
@@ -76,12 +70,10 @@ export function restorePlayerFrame(url: string): void {
     stopTracking = watchCinezo(playerFrame, item, {
       onPosition(value) {
         savePlaybackPosition(item, value)
-        message('frameStatus', 'Progress · ' + Math.floor(value.currentTime / 60) + ' min')
         if (fallback) fallback.hidden = true
       },
       onError: tryAlternate,
       onSilent() {
-        message('frameStatus', 'Playback not confirmed. If the video is unavailable, try another source.')
         if (!fallback) return
         fallback.textContent = `Try ${SOURCES[alternate]!.name}`
         fallback.onclick = tryAlternate
@@ -90,13 +82,11 @@ export function restorePlayerFrame(url: string): void {
     })
   }
   playerFrame.title = [item?.title, playerTitle.textContent].filter((text,i,all) => text && all.indexOf(text) === i).join(' · ') || 'Video player'
-  message('frameStatus', 'Loading player…')
-  playerFrame.onload = () => message('frameStatus', cinezo ? 'Waiting for playback · Time tracking when available' : 'External player · Only the title or episode is saved')
   const other = document.getElementById('otherSource')
   if (other && !cinezo) {
     const alternative = Array.from(serverSelect.options).find(option => option.value !== serverSelect.value)
     if (alternative) {
-      other.textContent = 'Not loading? Try ' + alternative.text
+      other.textContent = 'Try ' + alternative.text
       other.onclick = () => changeSource(alternative.value)
       slowTimer = window.setTimeout(() => { other.hidden = false }, 8000)
     }
@@ -117,7 +107,7 @@ function loadFrame(item: WatchingSelection, episodeIndex?: number): void {
     if (anime && !source.getAnime) continue
     const option = document.createElement('option')
     option.value = key
-    option.textContent = source.name + (key === 'cinezo' ? ' · Time tracking' : ' · Title only')
+    option.textContent = source.name
     serverSelect.append(option)
   }
   serverSelect.value = active
@@ -126,8 +116,6 @@ function loadFrame(item: WatchingSelection, episodeIndex?: number): void {
   if (nextSeason) nextSeason.hidden = true
   const reload = document.getElementById('reloadSource')
   if (reload) reload.onclick = () => switchSource(serverSelect.value, 'manual')
-  message('switchReason', '')
-  message('frameStatus', 'Loading player…')
   prevEpBtn.hidden = nextEpBtn.hidden = movie
   controls.playerBackText.textContent = movie ? 'Details' : 'Episodes'
   document.getElementById('backToEpisodes')?.setAttribute('aria-label', movie ? 'Back to details' : 'Back to episodes')
@@ -257,7 +245,6 @@ function switchSource(newKey: string, mode: 'initial' | 'manual' | 'fallback'): 
   const open = (resolved: string) => {
     if (mode === 'manual') setActiveSource(newKey)
     currentSource = controls.serverSelect.value = newKey
-    if (mode !== 'fallback') message('switchReason', '')
     restorePlayerFrame(resolved)
     if (mode !== 'initial') showToast(`Switched to ${source.name}`, 'info')
   }
@@ -273,7 +260,6 @@ function switchSource(newKey: string, mode: 'initial' | 'manual' | 'fallback'): 
   if (status) status.hidden = false
   const unavailable = (reason: string) => {
     if (request !== playbackRequest) return
-    message('switchReason', reason + ' Using VidEasy.')
     showToast(reason + ' Trying VidEasy.', 'warning')
     switchSource('videasy', 'fallback')
   }

@@ -214,30 +214,15 @@
         <iframe id="playerFrame" title="Video player" allowfullscreen
           allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"></iframe>
       </div>
-      <div class="player-footer">
-        <p id="frameStatus" role="status"></p>
-        <p id="switchReason" role="status"></p>
-        <p id="sourceHint">Switching sources may restart the video.</p>
-        <div class="source-selector">
-            <label for="serverSelect">Source:</label>
-            <select id="serverSelect" aria-describedby="sourceHint" class="select-glass"></select>
-            <button class="glass" id="reloadSource">Reload source</button>
-            <button class="glass" id="otherSource" hidden></button>
-            <button class="glass" id="nextSeasonPlayer" hidden>Next season</button>
-            <span id="sourceStatus" role="status" hidden>Finding the episode on VidRift…</span>
-            <button id="cinezoFallback" class="glass" type="button" hidden></button>
-        </div>
-      </div>
-      <div class="adblock-tip">
-        <p>For an ad-free experience, use
-          <a href="https://ublockorigin.com/" target="_blank" rel="noopener noreferrer" class="adblock-tip__link">
-            uBlock Origin
-          </a>
-          or
-          <a href="https://brave.com/" target="_blank" rel="noopener noreferrer" class="adblock-tip__link">
-            Brave Browser
-          </a>
-        </p>
+      <div class="source-selector" role="group" aria-label="Playback controls">
+        <select id="serverSelect" aria-label="Source"></select>
+        <button id="reloadSource" aria-label="Reload source" title="Reload source">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
+        </button>
+        <button id="otherSource" hidden></button>
+        <button id="cinezoFallback" hidden></button>
+        <button id="nextSeasonPlayer" hidden>Next season</button>
+        <span id="sourceStatus" role="status" hidden>Finding episode…</span>
       </div>
     </section>
 
@@ -261,7 +246,6 @@
 
   </main>
   <footer class="footer">
-      <label><input id="shortcuts" type="checkbox" checked> Keyboard shortcuts (G home, / search)</label>
       <a href="https://github.com/Daves26" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" class="gh-link" aria-label="GitHub profile">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
           <path
