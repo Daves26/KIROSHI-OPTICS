@@ -25,7 +25,7 @@ query ($id: Int) {
     ${CARD_FIELDS}
     bannerImage episodes format status genres
     description(asHtml: false)
-    nextAiringEpisode { episode }
+    nextAiringEpisode { episode airingAt }
     airingSchedule(notYetAired: false) { nodes { episode airingAt } }
     studios(isMain: true) { nodes { name } }
   }
@@ -107,22 +107,28 @@ type AnimeDetails = AniListMedia & {
   format: string
   status: string
   genres: string[]
-  nextAiringEpisode?: { episode: number } | null
+  nextAiringEpisode?: AniListAiringSchedule | null
   studios?: { nodes: Array<{ name: string }> }
   airingSchedule?: { nodes: AniListAiringSchedule[] }
 }
 
 export async function getAnimeDetail(id: number): Promise<AniListDetailResponse> {
   const { Media: media } = await anilistQuery<{ Media: AnimeDetails }>(MEDIA_DETAIL_QUERY, { id })
-  const airingSchedule = media.airingSchedule?.nodes ?? []
+  const schedule = media.airingSchedule?.nodes ?? []
+  const next = media.nextAiringEpisode
+  // The paginated schedule may omit the actual next broadcast.
+  const airingSchedule = next && !schedule.some(s => s.episode === next.episode)
+    ? [...schedule, next] : schedule
   const format = media.format || 'TV'
-  let episodes = format === 'MOVIE' ? 1 : media.episodes ?? 0
-  if (!episodes && media.status === 'RELEASING') {
-    const aired = airingSchedule.filter(ep => ep.airingAt <= Date.now() / 1000)
-    episodes = Math.max(0, (media.nextAiringEpisode?.episode ?? 1) - 1, ...aired.map(ep => ep.episode))
-  }
+  const announcedEpisodes = format === 'MOVIE' ? 1 : media.episodes ?? null
+  // A planned season length is not evidence that its episodes have aired.
+  const aired = airingSchedule.filter(s => s.airingAt <= Date.now() / 1000)
+  const confirmed = Math.max(0, (next?.episode ?? 1) - 1, ...aired.map(s => s.episode))
+  const episodes = media.status === 'NOT_YET_RELEASED' ? 0
+    : media.status === 'FINISHED' ? announcedEpisodes ?? confirmed
+    : Math.min(announcedEpisodes ?? confirmed, confirmed)
   return {
-    ...normalizeAnime(media), format, episodes, airingSchedule,
+    ...normalizeAnime(media), format, episodes, announcedEpisodes, airingSchedule,
     banner_path: media.bannerImage ?? null,
     overview: media.description?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() ?? '',
     genres: media.genres || [],

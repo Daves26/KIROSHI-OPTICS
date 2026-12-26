@@ -58,7 +58,13 @@ export async function openAnime(id: number): Promise<void> {
       id, title: data.title, media_type: 'anime', poster_path: data.poster_path,
       year: data.year, rating: data.rating, overview: data.overview,
     }
-    renderDetail(item, data.banner_path, [data.format, data.episodes ? `${data.episodes} episodes` : ''],
+    const { episodes, announcedEpisodes } = data
+    const countLabel = announcedEpisodes && !episodes ? `${announcedEpisodes} planned`
+      : announcedEpisodes && episodes < announcedEpisodes
+      ? `${episodes} of ${announcedEpisodes} aired`
+      : announcedEpisodes ? `${announcedEpisodes} episode${announcedEpisodes === 1 ? '' : 's'}`
+      : episodes ? `${episodes} aired` : ''
+    renderDetail(item, data.banner_path, [data.format, countLabel],
       data.genres, data.episodes > 0 ? () => actions.onOpenAnimeEpisodes(data.title) : undefined)
     if (data.studios.length) {
       const studios = document.createElement('p')

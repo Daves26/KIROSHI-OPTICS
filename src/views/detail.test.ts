@@ -3,8 +3,8 @@ import { tmdb } from '../api.js'
 import { playEpisode, playMovie } from '../player.js'
 import { state } from '../state.js'
 import { initViewContext } from './context.js'
-import { cancelDetailRequest, openDetail } from './detail.js'
-import { cancelSeasonResume, openSeason } from './episodes.js'
+import { cancelDetailRequest, openAnime, openDetail } from './detail.js'
+import { cancelSeasonResume, openAnimeEpisodes, openSeason } from './episodes.js'
 
 vi.mock('../api.js', () => ({ tmdb: vi.fn() }))
 vi.mock('../player.js', () => ({ playEpisode: vi.fn(), playMovie: vi.fn() }))
@@ -31,6 +31,32 @@ beforeEach(() => {
 })
 
 describe('detail availability', () => {
+  it('browses only aired anime episodes when the announced season and schedule differ', async () => {
+    const id = 811
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, json: () => ({ data: { Media: {
+        id, title: { english: 'Fixture' }, format: 'TV', status: 'RELEASING', episodes: 24,
+        nextAiringEpisode: { episode: 4, airingAt: 4102444800 },
+        airingSchedule: { nodes: [{ episode: 1, airingAt: 1600000000 }] },
+      } } }),
+    }))
+    try {
+      document.body.insertAdjacentHTML('beforeend', '<p id="episodeHint"></p>')
+      initViewContext({
+        detailContent: document.getElementById('detail')!,
+        episodesTitle: document.getElementById('season')!, episodesContent: document.getElementById('episodes')!,
+      } as never, { onShowView: vi.fn(), onOpenAnimeEpisodes: openAnimeEpisodes } as never)
+      await openAnime(id)
+      expect(document.querySelector('.hero-facts')?.textContent).toContain('3 of 24 aired')
+      document.getElementById('watchAnimeBtn')!.click()
+      expect([...document.querySelectorAll<HTMLElement>('[data-episode]')].map(el => el.dataset.episode)).toEqual(['1', '2', '3'])
+      expect(document.getElementById('episodeHint')?.textContent).toContain('Episode 4')
+    } finally {
+      vi.unstubAllGlobals()
+      localStorage.clear()
+    }
+  })
+
   it('allows playback while credits are pending and recommendations have failed', async () => {
     const credits = deferred<{ cast: { name: string }[] }>()
     api.mockResolvedValueOnce({ id: 1, title: 'Movie' })

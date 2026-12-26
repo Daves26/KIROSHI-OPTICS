@@ -64,7 +64,8 @@ export interface AniListDetailResponse extends NormalizedAnime {
   studios: string[];
   airingSchedule: AniListAiringSchedule[];
   format: string;
-  episodes: number;
+  episodes: number; // Number available to browse, not the planned count.
+  announcedEpisodes: number | null;
   genres: string[];
   banner_path: string | null;
   overview: string;
