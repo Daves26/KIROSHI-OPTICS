@@ -79,6 +79,14 @@ const views: ViewRefs = {
 
 const domRefs = collectDom()
 
+// Keep the native skip-link fallback, but don't replace the current catalog route.
+byId('skipToContent').addEventListener('click', event => {
+  event.preventDefault()
+  const main = byId('mainContent')
+  main.focus({ preventScroll: true })
+  main.scrollIntoView({ block: 'start' })
+})
+
 // Initialize router
 initRouter(views)
 history.scrollRestoration = 'manual'

@@ -158,6 +158,13 @@ def drive_catalog(browser, origin, width, height):
             expect(watchlist.get_by_role('link', name=f'View {title}')).to_be_visible()
         expect(watchlist.get_by_role('link', name='View Fixture Anime')).to_have_count(0)
         assert {'/3/movie/popular', '/3/movie/101', '/3/search/multi', 'anime-search'}.issubset(fixture_calls)
+        # The global skip link moves keyboard focus, not the hash-router location.
+        url, history_size = page.url, page.evaluate('history.length')
+        page.get_by_role('link', name='Skip to content', exact=True).press('Enter')
+        expect(page.locator('#mainContent')).to_be_focused()
+        assert page.url == url and page.evaluate('history.length') == history_size, (page.url, url)
+        page.keyboard.press('Tab')
+        expect(watchlist.get_by_role('button', name='Back', exact=True)).to_be_focused()
         fixture_calls.clear()
         page.reload()
         expect(watchlist).to_be_visible()
