@@ -24,9 +24,9 @@ Run `npm run dev` and open the local URL printed by Vite. Restart the server aft
 
 ## Using the catalog
 
-- **Discover** movies, series and anime in the featured carousel and category rows. Pause rotation or open a category with **View more**. Categories support automatic loading and a manual **Load more** button.
-- **Search** both catalogs at once. Format and year filters apply to loaded results and travel with the URL. If a provider fails, retry it while keeping the other results.
-- **Browse episodes** by season or episode number. Specials appear separately when available. Long lists display up to 48 episodes at a time.
+- **Discover** movies, series and anime in the featured carousel and category rows. Open a category with **View more**. The carousel respects reduced-motion preferences. Categories support automatic loading and a manual **Load more** button.
+- **Search** both catalogs at once. Format and year filters apply to loaded results and travel with the URL. Movies explicitly linked between TMDB and AniList occupy one result slot, including across pages and retries; their corresponding Movie and Anime variants remain available through filters. If a provider fails, retry it while keeping the other results.
+- **Browse episodes** by season or episode number. Specials appear separately when available. For ongoing anime, the announced season length is distinguished from aired episodes; upcoming episodes are not offered as available. Long lists display up to 48 episodes at a time.
 - **Watchlist** supports local search, sorting by title or date added, and undo after removal. The browser stores the list, history and preferences locally. Clearing site data removes them.
 - **Continue Watching** reopens a movie or episode. Hiding a card keeps its progress. To erase it, select **Delete progress** in the notification and confirm.
 
@@ -41,6 +41,8 @@ Run `npm run dev` and open the local URL printed by Vite. Restart the server aft
 | `←` / `→` | Move between available episodes when the page has keyboard focus |
 
 An embedded player may handle its own keyboard commands.
+
+Back restores the specific card that opened the detail, including when the same title appears in multiple home rows. The keyboard skip link focuses the main content without replacing the catalog route.
 
 Share a view by copying its URL. Examples include `#/category/popular-movies`, `#/search/naruto?format=anime&year=2002`, `#/movie/550/play`, `#/tv/46260/season/1/episode/3` and `#/anime/20/episodes`. A watchlist link opens the recipient’s own local list.
 
@@ -67,9 +69,9 @@ All sources record the selected title or episode locally. Cinezo can also report
 
 For static hosting, set `VITE_TMDB_ACCESS_TOKEN` in the build environment, run `npm ci` and `npm run build`, then publish `dist/`. The service worker stores the app, local fonts and up to 120 recently requested TMDB images. Fresh catalog data and external playback require network access.
 
-On slow connections and with data saver enabled, the home page shows the first featured title while its image loads, fetches smaller posters near the viewport and limits carousel preloading. Direct links skip home page requests. Mixed searches use a compact movie index derived from the episode data at build time. Only episode mapping loads the full index.
+The home page starts loading a featured title as soon as either catalog responds, without waiting for the other. On slow connections and with data saver enabled, it shows the first title while its image loads, fetches smaller posters near the viewport and limits carousel preloading. Direct links skip home page requests. Mixed searches use a compact movie index derived from the episode data at build time. Only episode mapping loads the full index.
 
-[GitHub Actions](.github/workflows/ci.yml) checks types, tests, the production build and the initial bundle on pushes and pull requests. The [budget check](scripts/check-build-budget.mjs) sums gzip estimates for the HTML and directly referenced local scripts, module preloads and stylesheets. Limits are 8 KiB for HTML, 30 KiB for JavaScript and 12 KiB for CSS. Deferred chunks, images, font files and API responses are excluded.
+[GitHub Actions](.github/workflows/ci.yml) checks types, tests, the production build and the initial bundle on pushes and pull requests. The [budget check](scripts/check-build-budget.mjs) sums gzip estimates for the HTML and directly referenced local scripts, module preloads and stylesheets. CI builds with a synthetic token to measure the full catalog rather than the missing-token error screen; it never uses a real account for this check. Limits are 8 KiB for HTML, 30 KiB for JavaScript and 12 KiB for CSS. Deferred chunks, images, font files and API responses are excluded.
 
 ### Optional browser tests
 
