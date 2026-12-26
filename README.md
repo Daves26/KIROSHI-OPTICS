@@ -27,7 +27,7 @@ Run `npm run dev` and open the local URL printed by Vite. Restart the server aft
 - **Discover** movies, series and anime in the featured carousel and category rows. Open a category with **View more**. The carousel respects reduced-motion preferences. Categories support automatic loading and a manual **Load more** button.
 - **Search** both catalogs at once. Format and year filters apply to loaded results and travel with the URL. Movies explicitly linked between TMDB and AniList occupy one result slot, including across pages and retries; their corresponding Movie and Anime variants remain available through filters. If a provider fails, retry it while keeping the other results.
 - **Browse episodes** by season or episode number. Specials appear separately when available. For ongoing anime, the announced season length is distinguished from aired episodes; upcoming episodes are not offered as available. Long lists display up to 48 episodes at a time.
-- **Watchlist** supports local search, sorting by title or date added, and undo after removal. The browser stores the list, history and preferences locally. Clearing site data removes them.
+- **Watchlist** supports local search, sorting by title or date added, and undo after removal. The browser stores the list, history and preferences locally. If the watchlist cannot be read, it shows a retry message rather than overwriting the saved list. Invalid entries are kept in storage while readable titles remain usable. Clearing site data removes them.
 - **Continue Watching** reopens a movie or episode. Hiding a card keeps its progress. To erase it, select **Delete progress** in the notification and confirm.
 
 ### Navigation
