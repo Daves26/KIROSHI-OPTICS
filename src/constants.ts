@@ -9,7 +9,15 @@ export const IMG_BASE: string = 'https://image.tmdb.org/t/p'
 
 export const CACHE_KEY: string = 'kiroshi_api_cache'
 export const SEARCH_DEBOUNCE_MS: number = 320
-export const ROW_OBSERVER_MARGIN: string = '200px'
+export function limitedNetwork(): boolean {
+  const network = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string; downlink?: number }
+  }).connection
+  if (network) return !!network.saveData || /^(slow-2g|2g|3g)$/.test(network.effectiveType ?? '') || (network.downlink ?? Infinity) <= 1
+  // Some browsers only expose navigation timing, not the Network Information API.
+  const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
+  return !!navigation && navigation.responseStart - navigation.requestStart >= 400
+}
 export const SKELETON_COUNT_HOME: number = 8
 export const SKELETON_COUNT_SEARCH: number = 6
 

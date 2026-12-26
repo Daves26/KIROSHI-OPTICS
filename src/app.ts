@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 import type { ViewName, ViewRefs } from './types.js'
-import { LS_FAVS_KEY, LS_WATCHING_KEY } from './constants.js'
+import { limitedNetwork, LS_FAVS_KEY, LS_WATCHING_KEY } from './constants.js'
 import { validateToken, clearCache } from './api.js'
 import { state } from './state.js'
 import { initRouter, showView as displayView, parseRoute, routeForView } from './router.js'
@@ -100,9 +100,18 @@ function activeView(): ViewName {
   return (Object.keys(views) as ViewName[]).find(name => views[name].classList.contains('active')) ?? 'home'
 }
 
+// Direct links do not need the home catalog until the user actually returns.
+let homeStarted = false
+function ensureHome() {
+  if (homeStarted) return
+  homeStarted = true
+  loadHomeRows()
+}
+
 function showView(name: ViewName): Promise<void> {
   const current = activeView()
   const searching = name === 'home' && getIsSearchTrackingActive()
+  if (name === 'home' && !searching) ensureHome()
   if (!handlingRoute) routeVersion++
   if (current === 'home' && name !== 'home') homePosition = window.scrollY
   if (current === 'favs') listPosition = window.scrollY
@@ -378,7 +387,13 @@ initErrorHandlers()
 updateTheme()
 setupGlass()
 setupSearch()
-loadHomeRows()
+if (!location.hash || location.hash === '#/' || location.hash === '#mainContent') ensureHome()
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), limitedNetwork() ? 4000 : 0)
+  }, { once: true })
+}
 updateNavigation(activeView())
 const header = document.querySelector('.header')!
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 24), { passive: true })

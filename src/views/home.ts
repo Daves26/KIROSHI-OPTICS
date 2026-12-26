@@ -1,5 +1,5 @@
 import { CATEGORIES, fetchCategoryPage, type Category } from '../categories.js'
-import { ROW_OBSERVER_MARGIN, SKELETON_COUNT_HOME } from '../constants.js'
+import { limitedNetwork, SKELETON_COUNT_HOME } from '../constants.js'
 import { getContinueWatching } from '../state.js'
 import { dom, actions } from './context.js'
 import { buildContinueWatchingCard, buildResultCard } from './components.js'
@@ -24,7 +24,7 @@ export function loadHomeRows(): void {
       pending.get(target)?.()
       pending.delete(target)
     }
-  }, { rootMargin: ROW_OBSERVER_MARGIN })
+  }, { rootMargin: limitedNetwork() ? '0px' : '200px' })
   window.addEventListener('pagehide', event => {
     if (!event.persisted) observer.disconnect()
   })
@@ -114,7 +114,7 @@ export function buildShelf(section: HTMLElement, title: string, categoryId?: str
   skip.textContent = 'Skip ' + title
   skip.onclick = () => {
     const headings = Array.from(document.querySelectorAll<HTMLElement>('.view.active h2')).filter(h => h.getClientRects().length)
-    const target = headings[headings.indexOf(heading) + 1] ?? document.querySelector<HTMLElement>('.footer input')
+    const target = headings[headings.indexOf(heading) + 1] ?? document.querySelector<HTMLElement>('.gh-link')
     target?.focus()
   }
   header.append(skip)

@@ -1,7 +1,6 @@
 import { showToast } from '../toast.js'
-import { IMG_BASE } from '../constants.js'
+import { IMG_BASE, limitedNetwork } from '../constants.js'
 import { tmdb } from '../api.js'
-import { getAnimeDetail } from '../anilist.js'
 import { state, historyEntry } from '../state.js'
 import type { TmdbDetailResponse, MediaItem, PendingTvResume, TmdbMedia, TmdbSearchResponse } from '../types.js'
 import { escHtml } from './utils.js'
@@ -49,6 +48,8 @@ export async function openAnime(id: number): Promise<void> {
   state.currentSerieType = null
   const request = startDetail()
   try {
+    const { getAnimeDetail } = await import('../anilist.js')
+    if (request !== detailRequest) return
     const data = await getAnimeDetail(id)
     if (request !== detailRequest) return
     state._currentAnimeData = data
@@ -100,7 +101,7 @@ export async function openDetail(id: number, type: 'movie' | 'tv', resume?: Pend
     const duration = type === 'tv' ? (total ? `${total} episodes` : '') : data.runtime ? `${data.runtime} min` : ''
     const play = type === 'movie' ? () => playMovie(id, title)
       : firstSeason ? () => actions.onOpenSeason(firstSeason.season_number, title) : undefined
-    const backdrop = data.backdrop_path ? `${IMG_BASE}/w1280${data.backdrop_path}` : null
+    const backdrop = data.backdrop_path ? `${IMG_BASE}/${limitedNetwork() || innerWidth < 640 ? 'w780' : 'w1280'}${data.backdrop_path}` : null
     renderDetail(item, backdrop, [duration], data.genres?.map(g => g.name) ?? [], play)
     updateJsonLd(type, data)
     for (const specials of [false,true]) {
@@ -116,14 +117,25 @@ export async function openDetail(id: number, type: 'movie' | 'tv', resume?: Pend
         card.className = 'season-card'
         const name = number === 0 ? 'Specials' : 'Season ' + number
         card.innerHTML = `<div class="result-poster">
-          ${poster ? `<img src="${IMG_BASE}/w342${escHtml(poster)}" alt="" loading="lazy" width="342" height="513">` : icon('scan')}
+          ${poster ? `<img crossorigin src="${IMG_BASE}/${limitedNetwork() ? 'w185' : 'w342'}${escHtml(poster)}" alt="" loading="lazy" width="342" height="513">` : icon('scan')}
           </div><span>${name}</span><small>${season.episode_count ?? '—'} episodes</small>`
         card.onclick = () => actions.onOpenSeason(number, title)
         grid.append(card)
       }
       dom.detailContent.append(section)
     }
-    loadDetailExtras(path, type)
+    if (limitedNetwork() || resume) {
+      // Don't fetch the cast and recommendations for hidden or offscreen details.
+      const marker = document.createElement('div')
+      dom.detailContent.append(marker)
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry?.isIntersecting || !marker.isConnected) return
+        observer.disconnect()
+        marker.remove()
+        loadDetailExtras(path, type)
+      }, { rootMargin: '100px' })
+      observer.observe(marker)
+    } else loadDetailExtras(path, type)
     if (type === 'movie' && resume === true) playMovie(id, title)
     if (type === 'tv' && resume && resume !== true) {
       requestAnimationFrame(() => {
@@ -139,16 +151,16 @@ function renderDetail(item: MediaItem, backdrop: string | null, meta: string[], 
   const content = dom.detailContent
   const { title, media_type: type, poster_path: path } = item
   const label = type === 'tv' ? 'Series' : type === 'anime' ? 'Anime' : 'Movie'
-  const poster = path?.startsWith('/') ? `${IMG_BASE}/w500${path}` : path
+  const poster = path?.startsWith('/') ? `${IMG_BASE}/${limitedNetwork() ? 'w342' : 'w500'}${path}` : path
   const rating = item.rating || item.vote_average?.toFixed(1)
   state.currentPosterPath = path ?? null
   setViewTitle('detail', title)
   content.setAttribute('aria-busy', 'false')
   content.innerHTML = `
     <div class="movie-detail">
-      ${backdrop ? `<img class="detail-art" src="${escHtml(backdrop)}" alt="" width="1280" height="720">` : ''}
+      ${backdrop ? `<img class="detail-art" fetchpriority="low" ${type === 'anime' ? '' : 'crossorigin'} src="${escHtml(backdrop)}" alt="" width="1280" height="720">` : ''}
       <div class="movie-poster">
-        ${poster ? `<img src="${escHtml(poster)}" alt="" width="500" height="750" fetchpriority="high">` : icon('scan')}
+        ${poster ? `<img ${path?.startsWith('/') ? 'crossorigin' : ''} src="${escHtml(poster)}" alt="" width="500" height="750" fetchpriority="high">` : icon('scan')}
       </div>
       <div class="movie-info">
         <p class="eyebrow">${icon('scan')}${label}</p>
@@ -204,7 +216,7 @@ function loadDetailExtras(path: string, type: 'tv' | 'movie'): void {
       const initials = c.name.split(' ').slice(0, 2).map(word => word[0]).join('')
       return `<div class="cast-card">
         <div class="avatar" aria-hidden="true">${escHtml(initials)}
-          ${c.profile_path ? `<img src="${IMG_BASE}/w185${escHtml(c.profile_path)}" alt="" width="90" height="90" loading="lazy">` : ''}
+          ${c.profile_path ? `<img crossorigin src="${IMG_BASE}/w185${escHtml(c.profile_path)}" alt="" width="90" height="90" loading="lazy">` : ''}
         </div>
         <span class="cast-name">${escHtml(c.name)}</span>
         <span class="cast-role">${escHtml(c.character || '')}</span>

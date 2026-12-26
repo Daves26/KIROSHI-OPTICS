@@ -1,6 +1,5 @@
 import { ANIME_ROWS, HOME_ROWS } from './constants.js'
 import { tmdb } from './api.js'
-import { getPopularAnimePage, getTrendingAnimePage } from './anilist.js'
 import type { NormalizedAnime, TmdbMedia, TmdbSearchResponse } from './types.js'
 
 export type CategoryItem = TmdbMedia | NormalizedAnime
@@ -21,6 +20,7 @@ export { mediaKey as categoryItemKey } from './state.js'
 
 export async function fetchCategoryPage(category: Category, page: number): Promise<{ items: CategoryItem[]; hasMore: boolean }> {
   if (category.provider === 'anilist') {
+    const { getPopularAnimePage, getTrendingAnimePage } = await import('./anilist.js')
     const data = category.id === 'trending-anime'
       ? await getTrendingAnimePage(page)
       : await getPopularAnimePage(page)

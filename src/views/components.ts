@@ -1,5 +1,5 @@
 import type { MediaItem, NormalizedAnime, TmdbMedia, TmdbEpisode, ContinueWatchingItem, AniListDetailResponse, MediaType } from '../types.js'
-import { CLASSES, IMG_BASE } from '../constants.js'
+import { CLASSES, IMG_BASE, limitedNetwork } from '../constants.js'
 import { showToast } from '../toast.js'
 import { hideFromContinueWatching, getPlaybackPosition, removeFromContinueWatching, state } from '../state.js'
 import { escHtml } from './utils.js'
@@ -8,7 +8,9 @@ import { actions } from './context.js'
 
 function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media_type'>, meta: string, resume = false, context = ''): HTMLElement {
   const { title, media_type: type, id, poster_path: path } = item
-  const poster = path?.startsWith('/') ? `${IMG_BASE}/${window.innerWidth < 640 ? 'w185' : 'w342'}${path}` : path
+  const limited = limitedNetwork()
+  const tmdb = path?.startsWith('/')
+  const poster = tmdb ? IMG_BASE + (innerWidth < 640 || limited ? '/w185' : '/w342') + path : path
   const card = document.createElement('article')
   card.className = CLASSES.RESULT_CARD
   card.dataset.id = String(id)
@@ -17,7 +19,7 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
     <a class="card-open" href="#/${type}/${id}" aria-label="${resume ? 'Continue watching' : 'View'} ${escHtml(title + context)}">
       <div class="result-poster">
         ${icon('scan')}
-        ${poster ? `<img src="${escHtml(poster)}" alt="" width="342" height="513" loading="lazy" decoding="async">` : ''}
+        ${poster ? `<img ${tmdb ? 'crossorigin' : ''} alt="" width="342" height="513" loading="lazy" decoding="async">` : ''}
       </div>
       <div class="result-info">
         <span class="result-title" title="${escHtml(title)}">${escHtml(title)}</span>
@@ -25,8 +27,8 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
       </div>
     </a>`
   const img = card.querySelector('img')
-  if (img) {
-    if (path?.startsWith('/')) {
+  if (img && poster) {
+    if (tmdb && !limited) {
       img.sizes = 'auto, (max-width: 540px) 31vw, (max-width: 820px) 23vw, (max-width: 1020px) 18vw, min(15vw, 240px)'
       img.srcset = [185, 342, 500, 780].map(w => IMG_BASE + '/w' + w + path + ' ' + w + 'w').join(', ')
     }
@@ -34,11 +36,17 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
       if (img.naturalWidth) img.classList.add('loaded')
       else img.remove()
     }
-    if (img.complete) reveal()
-    else {
-      img.onload = reveal
-      img.onerror = reveal
-    }
+    img.onload = img.onerror = reveal
+    if (limited && 'IntersectionObserver' in window) {
+      // Native lazy loading may start several screens of posters at once on 3G.
+      img.fetchPriority = 'low'
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry?.isIntersecting) return
+        observer.disconnect()
+        img.src = poster
+      }, { rootMargin: '60px' })
+      observer.observe(img)
+    } else img.src = poster
   }
   return card
 }
@@ -176,7 +184,7 @@ function episodeButton(number: number, name: string, image: string | null, subti
   item.setAttribute('aria-describedby', 'meta-' + number + (description ? ' desc-' + number : ''))
   item.innerHTML = `
     <span class="ep-thumb">
-      ${image ? `<img src="${escHtml(image)}" alt="" width="300" height="169" loading="lazy">` : ''}
+      ${image ? `<img ${image.startsWith(IMG_BASE) ? 'crossorigin' : ''} src="${escHtml(image)}" alt="" width="300" height="169" loading="lazy">` : ''}
       ${icon('play')}
     </span>
     <span class="ep-body">

@@ -14,6 +14,7 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from os import environ
+from shutil import which
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
@@ -104,9 +105,6 @@ def drive_catalog(browser, origin, width, height):
             elif url.netloc == 'image.tmdb.org' and url.path.rsplit('/', 1)[-1].startswith('fixture-'):
                 route.fulfill(content_type='image/svg+xml', headers=CORS, body=IMAGE)
                 return
-            elif url.netloc in ('fonts.googleapis.com', 'fonts.gstatic.com'):
-                route.abort()
-                return
             else:
                 raise ValueError(f'Blocked unknown request: {request.method} {url.netloc}{url.path}')
             route.fulfill(content_type='application/json', headers=CORS, body=json.dumps(payload))
@@ -125,48 +123,56 @@ def drive_catalog(browser, origin, width, height):
         expect(home).to_be_visible()
         expect(home.locator('#heroDetails')).to_be_visible()
         shelf = home.get_by_role('group', name='Popular Movies', exact=True)
-        card = shelf.get_by_role('link', name='View Fixture Movie', exact=True)
+        card = shelf.get_by_role('link', name='View Fixture Movie')
         card.tap() if mobile else card.press('Enter')
         expect(detail.get_by_role('heading', name='Fixture Movie', exact=True)).to_be_visible()
         expect(page).to_have_url(re.compile(r'#/movie/101$'))
         expect(page.locator('#backToHome')).to_be_focused()
 
-        save = detail.get_by_role('button', name='Add to watchlist — Fixture Movie')
+        save = detail.get_by_role('button', name='Save — Fixture Movie')
         save.tap() if mobile else save.press('Enter')
-        expect(detail.get_by_role('button', name='Remove from watchlist — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
+        expect(detail.get_by_role('button', name='Saved — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
         detail.get_by_role('button', name='Back', exact=True).press('Enter')
         expect(home).to_be_visible()
         expect(card).to_be_visible()
 
-        search = page.get_by_role('searchbox')
+        search = page.locator('#searchInput')
         search.fill(QUERY)
         expect(page).to_have_url(re.compile(r'#/search/Fixture$'))
         results = page.locator('#resultsGrid')
         for title in ('Fixture Movie', 'Fixture Series', 'Fixture Anime'):
-            expect(results.get_by_role('link', name=f'View {title}', exact=True)).to_be_visible()
-        expect(results.get_by_role('button', name='Remove from watchlist — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
-        save_series = results.get_by_role('button', name='Add to watchlist — Fixture Series')
+            expect(results.get_by_role('link', name=f'View {title}')).to_be_visible()
+        expect(results.get_by_role('button', name='Watchlist — Fixture Movie')).to_have_attribute('aria-pressed', 'true')
+        save_series = results.get_by_role('button', name='Watchlist — Fixture Series')
         if mobile:
             save_series.tap()
         else:
-            results.get_by_role('link', name='View Fixture Series', exact=True).hover()
+            results.get_by_role('link', name='View Fixture Series').hover()
             save_series.click()
 
         # Same numeric ID, different media type: the watchlist must keep both.
-        page.get_by_role('button', name='Watchlist', exact=True).click()
+        page.locator('#mobileNavFavs' if mobile else '#favsBtn').click()
         watchlist = page.locator('#favsView')
         expect(watchlist).to_be_visible()
         for title in ('Fixture Movie', 'Fixture Series'):
-            expect(watchlist.get_by_role('link', name=f'View {title}', exact=True)).to_be_visible()
-        expect(watchlist.get_by_role('link', name='View Fixture Anime', exact=True)).to_have_count(0)
+            expect(watchlist.get_by_role('link', name=f'View {title}')).to_be_visible()
+        expect(watchlist.get_by_role('link', name='View Fixture Anime')).to_have_count(0)
+        assert {'/3/movie/popular', '/3/movie/101', '/3/search/multi', 'anime-search'}.issubset(fixture_calls)
+        fixture_calls.clear()
         page.reload()
         expect(watchlist).to_be_visible()
+        # Direct visits to a local watchlist must not request the home page.
+        assert not fixture_calls, fixture_calls
         watchlist.get_by_role('button', name='Remove Fixture Movie from watchlist').press('Enter')
-        expect(watchlist.get_by_role('link', name='View Fixture Movie', exact=True)).to_have_count(0)
-        expect(watchlist.get_by_role('link', name='View Fixture Series', exact=True)).to_be_visible()
+        expect(watchlist.get_by_role('link', name='View Fixture Movie')).to_have_count(0)
+        expect(watchlist.get_by_role('link', name='View Fixture Series')).to_be_visible()
         expect(page.locator('#playerView')).to_be_hidden()
         expect(page.locator('#playerFrame[src]')).to_have_count(0)
-        assert {'/3/movie/popular', '/3/movie/101', '/3/search/multi', 'anime-search'}.issubset(fixture_calls)
+        watchlist.get_by_role('button', name='Back', exact=True).press('Enter')
+        expect(results.get_by_role('link', name='View Fixture Anime')).to_be_visible()
+        assert '/3/movie/popular' not in fixture_calls
+        page.locator('#logoBtn').click()
+        expect(card).to_be_visible()
         print(f'PASS {width}×{height}: Home → detail → return; TMDB/AniList search; watchlist save, reload and remove.')
     finally:
         context.close()
@@ -183,7 +189,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with TemporaryDirectory(prefix='kiroshi-catalog-smoke-') as build:
         subprocess.run(
-            ['npm', 'run', 'build', '--', '--outDir', build, '--emptyOutDir'],
+            [which('npm') or 'npm', 'run', 'build', '--', '--outDir', build, '--emptyOutDir'],
             cwd=ROOT, env={**environ, 'VITE_TMDB_ACCESS_TOKEN': FIXTURE_TOKEN}, check=True,
         )
         with ThreadingHTTPServer(('127.0.0.1', 0), partial(LocalSite, directory=build)) as server, sync_playwright() as pw:

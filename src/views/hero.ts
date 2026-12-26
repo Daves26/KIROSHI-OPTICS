@@ -1,5 +1,5 @@
 import { fetchCategoryPage, getCategory } from '../categories.js'
-import { IMG_BASE } from '../constants.js'
+import { IMG_BASE, limitedNetwork } from '../constants.js'
 import type { TmdbMedia } from '../types.js'
 import { actions } from './context.js'
 import { bindSave, icon, navigateInPlace } from './ui.js'
@@ -20,7 +20,7 @@ const genres: Record<number, string> = {
 
 type Feature = TmdbMedia & { media_type: 'movie' | 'tv'; title: string; backdrop_path: string }
 
-async function candidates(category: 'top-movies' | 'top-series'): Promise<Feature[]> {
+async function candidates(category: 'top-movies' | 'top-series', previous: string | null): Promise<Feature[]> {
   const { items } = await fetchCategoryPage(getCategory(category)!, 1)
   const unique = new Map<number, Feature>()
   for (const item of items) {
@@ -35,14 +35,17 @@ async function candidates(category: 'top-movies' | 'top-series'): Promise<Featur
     const j = Math.floor(Math.random() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
   }
+  const first = pool[0]
+  if (first && pool.length > 1 && previous === first.media_type + ':' + first.id) pool.push(pool.shift()!)
   return pool
 }
 
 async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): Promise<HTMLImageElement | null> {
   const image = new Image(1280, 720)
   image.alt = ''
+  image.crossOrigin = 'anonymous'
   image.fetchPriority = first ? 'high' : 'low'
-  const size = window.innerWidth * window.devicePixelRatio <= 780 ? 'w780' : 'w1280'
+  const size = limitedNetwork() || window.innerWidth * window.devicePixelRatio <= 780 ? 'w780' : 'w1280'
   image.src = `${IMG_BASE}/${size}${data.backdrop_path}`
   let timer: number | undefined
   try {
@@ -60,6 +63,8 @@ async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): P
 }
 
 export function initHero(hero: HTMLElement): void {
+  const limited = limitedNetwork()
+  let refill: (() => void) | undefined
   const art = hero.querySelector<HTMLElement>('.hero-art')!
   const info = hero.querySelector<HTMLElement>('#heroInfo')!
   const buttons = hero.querySelector<HTMLElement>('.actions')!
@@ -130,6 +135,12 @@ export function initHero(hero: HTMLElement): void {
   function select(index: number): void {
     current = (index + slides.length) % slides.length
     const { data, image } = slides[current]!
+    for (const slide of slides) slide.image.classList.toggle('selected', slide.image === image)
+    caption(data)
+    if (current === slides.length - 1) refill?.()
+  }
+
+  function caption(data: Feature) {
     const { title, media_type: type, id } = data
     const genre = data.genre_ids?.map(key => genres[key]).find(Boolean)
     const year = (data.release_date || data.first_air_date)?.slice(0, 4)
@@ -137,7 +148,6 @@ export function initHero(hero: HTMLElement): void {
       .filter(Boolean).map(value => `<span>${escHtml(value)}</span>`)
     if (data.vote_average) facts.push(`<span class="score">${icon('star')}${data.vote_average.toFixed(1)}</span>`)
 
-    for (const slide of slides) slide.image.classList.toggle('selected', slide.image === image)
     info.innerHTML = `<div class="hero-caption">
       <h1 class="hero-title">${escHtml(title)}</h1>
       <div class="hero-facts">${facts.join('')}</div>
@@ -197,17 +207,25 @@ export function initHero(hero: HTMLElement): void {
   })
 
   async function start(): Promise<void> {
-    const [movies, series] = await Promise.all([
-      candidates('top-movies').catch(() => []),
-      candidates('top-series').catch(() => []),
-    ])
     let previous: string | null = null
     try { previous = sessionStorage.getItem(LAST_FEATURE) } catch { /* Shuffle without history. */ }
+    const filmList = candidates('top-movies', previous).catch(() => [])
+    const showList = candidates('top-series', previous).catch(() => [])
     let preferSeries = previous ? previous.startsWith('movie:') : Math.random() < .5
-    for (const pool of [movies, series]) {
-      const first = pool[0]
-      if (first && pool.length > 1 && previous === `${first.media_type}:${first.id}`) pool.push(pool.shift()!)
-    }
+    // On a constrained link, make the first available title actionable without
+    // waiting for either a second catalog or a large image to finish.
+    const firstPool = limited ? await Promise.race([filmList, showList]) : []
+    const preview = limited ? firstPool[0] ?? (await filmList)[0] ?? (await showList)[0] : undefined
+    if (preview) caption(preview)
+    const firstImage = preview && loadBackdrop(preview, true, BACKDROP_TIMEOUT_MS).then(image => {
+      if (image) {
+        art.append(image)
+        image.classList.add('selected')
+      }
+      return image
+    })
+    const [movies, series] = await Promise.all([filmList, showList])
+    if (preview) preferSeries = preview.media_type === 'tv'
 
     let slots = MAX_SLIDES
     let next = 0
@@ -224,7 +242,7 @@ export function initHero(hero: HTMLElement): void {
         preferSeries = data.media_type === 'movie'
         const order = next++
         slots--
-        const image = await loadBackdrop(data, order === 0, timeout)
+        const image = await (data === preview ? firstImage : loadBackdrop(data, order === 0, timeout))
         if (!image) {
           slots++
           continue
@@ -237,21 +255,26 @@ export function initHero(hero: HTMLElement): void {
         const position = following < 0 ? slides.length : following
         readyOrder.splice(position, 0, order)
         slides.splice(position, 0, { data, image })
-        art.insertBefore(image, slides[position + 1]?.image ?? null)
-        if (!selected) select(0)
+        if (data !== preview) art.insertBefore(image, slides[position + 1]?.image ?? null)
+        if (!selected && data !== preview) select(0)
         else {
-          current = slides.indexOf(selected)
+          current = selected ? slides.indexOf(selected) : 0
           countSlides()
           if (slides.length === 2) {
             nav.hidden = false
             schedule()
           }
         }
+        // Resume preloading at the edge of the ready slides.
+        if (slides.length >= (limited ? 2 : 3)) {
+          refill = () => { refill = undefined; void fill() }
+          return
+        }
       }
     }
 
-    await Promise.all([fill(), fill()])
-    if (!slides.length) {
+    await Promise.all(limited ? [fill()] : [fill(), fill()])
+    if (!slides.length && !preview) {
       hero.classList.add('unavailable')
       const retry = document.createElement('button')
       retry.className = 'glass retry-hero'

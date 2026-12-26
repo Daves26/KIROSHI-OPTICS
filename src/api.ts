@@ -1,5 +1,5 @@
 import { TMDB_BASE, TMDB_TOKEN, CACHE_KEY } from './constants.js'
-import { readCache, writeCache, clearCachePrefix } from './cache.js'
+import { readCache, writeCache, clearCachePrefix, cachedRequest } from './cache.js'
 
 // Cache helpers
 export function getCached<T = unknown>(key: string): T | null {
@@ -11,7 +11,6 @@ export function setCache(key: string, data: unknown): void {
 }
 
 export function clearCache(): void {
-  inFlight.clear()
   clearCachePrefix(CACHE_KEY)
 }
 
@@ -33,9 +32,6 @@ const MAX_RETRIES = 2
 const RETRY_DELAY_MS = 1000
 const MAX_RETRY_WAIT_MS = 10000
 const REQUEST_TIMEOUT_MS = 15000
-
-// Home, category pages and reopened details can request the same resource at once.
-const inFlight = new Map<string, Promise<unknown>>()
 
 async function fetchAttempt<T>(url: URL): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
   const controller = new AbortController()
@@ -98,21 +94,5 @@ export async function tmdb<T = unknown>(
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)))
   const previousKey = url.toString()
   url.searchParams.sort()
-  const key = url.toString()
-
-  const cached = getCached<T>(key) ?? (previousKey !== key ? getCached<T>(previousKey) : null)
-  if (cached != null) return cached
-
-  const pending = inFlight.get(key)
-  if (pending) return pending as Promise<T>
-
-  const request = tmdbWithRetry<T>(url).then(data => {
-    // A request started before clearing the cache must not recreate cleared data.
-    if (inFlight.get(key) === request) setCache(key, data)
-    return data
-  }).finally(() => {
-    if (inFlight.get(key) === request) inFlight.delete(key)
-  })
-  inFlight.set(key, request)
-  return request
+  return cachedRequest(CACHE_KEY, url.toString(), () => tmdbWithRetry<T>(url), previousKey)
 }

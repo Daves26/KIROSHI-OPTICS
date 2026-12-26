@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { movieIndex } from './scripts/movie-index'
 import { resolve } from 'path'
 
 export default defineConfig({
+  plugins: [movieIndex],
   test: {
     globals: true,
     environment: 'happy-dom',

@@ -1,6 +1,5 @@
 import { CLASSES, SKELETON_COUNT_SEARCH, SEARCH_DEBOUNCE_MS } from '../constants.js'
 import { tmdb } from '../api.js'
-import { searchAnime as searchAnimeFromAnilist } from '../anilist.js'
 import { state } from '../state.js'
 import { normalizeTitle } from './utils.js'
 import { showCardSkeletons } from './ui.js'
@@ -267,7 +266,9 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
         return data.results.filter((r): r is TmdbMedia => r.media_type !== 'person' && !!(r.title || r.name))
       }),
       animeHasMore && wanted('AniList') && collect('AniList', async () => {
-        const data = await searchAnimeFromAnilist(query, animePage + 1)
+        const { searchAnime } = await import('../anilist.js')
+        if (version !== searchVersion) return []
+        const data = await searchAnime(query, animePage + 1)
         if (version !== searchVersion) return []
         animePage++
         animeHasMore = data.hasNextPage
@@ -278,14 +279,14 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     failures = failed
     if (!succeeded && failed.size) return showSearchError()
     const movies = new Set([...searchItems, ...batch].filter(i => i.media_type === 'movie').map(i => i.id))
-    const mapping = movies.size && batch.some(i => i.media_type === 'anime') ? await import('../animeMapping.js').catch(() => null) : null
+    const mapping = movies.size && batch.some(i => i.media_type === 'anime') ? await import('virtual:anime-movies').catch(() => null) : null
     if (version !== searchVersion) return
     const key = (i: SearchItem) => i.media_type + ':' + i.id
     const seen = new Set(searchItems.map(key))
     const term = normalizeTitle(query)
     for (const item of batch.sort((a,b) => rank(a, term) - rank(b, term))) {
       if (seen.has(key(item))) continue
-      if (item.media_type === 'anime' && movies.has(mapping?.mappedMovie(item.id) ?? -1)) continue
+      if (item.media_type === 'anime' && movies.has(mapping?.default[item.id] ?? -1)) continue
       seen.add(key(item))
       searchItems.push(item)
     }

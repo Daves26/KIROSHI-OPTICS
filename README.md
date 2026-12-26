@@ -65,9 +65,11 @@ All sources record the selected title or episode locally. Cinezo can also report
 | `npm run preview` | Serve the latest production build locally |
 | `node scripts/check-build-budget.mjs` | Check the initial bundle after building |
 
-For static hosting, set `VITE_TMDB_ACCESS_TOKEN` in the build environment, run `npm ci` and `npm run build`, then publish `dist/`. The service worker caches selected resources. Fresh catalog data and external playback require network access.
+For static hosting, set `VITE_TMDB_ACCESS_TOKEN` in the build environment, run `npm ci` and `npm run build`, then publish `dist/`. The service worker stores the app, local fonts and up to 120 recently requested TMDB images. Fresh catalog data and external playback require network access.
 
-[GitHub Actions](.github/workflows/ci.yml) checks types, tests, the production build and the initial bundle on pushes and pull requests. The [budget check](scripts/check-build-budget.mjs) sums gzip estimates for the HTML and directly referenced local scripts, module preloads and stylesheets. Limits are 8 KiB for HTML, 30 KiB for JavaScript and 12 KiB for CSS. Deferred chunks, images, remote fonts and API responses are excluded.
+On slow connections and with data saver enabled, the home page shows the first featured title while its image loads, fetches smaller posters near the viewport and limits carousel preloading. Direct links skip home page requests. Mixed searches use a compact movie index derived from the episode data at build time. Only episode mapping loads the full index.
+
+[GitHub Actions](.github/workflows/ci.yml) checks types, tests, the production build and the initial bundle on pushes and pull requests. The [budget check](scripts/check-build-budget.mjs) sums gzip estimates for the HTML and directly referenced local scripts, module preloads and stylesheets. Limits are 8 KiB for HTML, 30 KiB for JavaScript and 12 KiB for CSS. Deferred chunks, images, font files and API responses are excluded.
 
 ### Optional browser tests
 
@@ -79,7 +81,7 @@ python -m playwright install chromium
 python scripts/catalog-smoke.py
 ```
 
-Pass `--chromium /path/to/chromium` to use an installed browser. The script builds a temporary copy with a fake token and local responses. It checks navigation, search and watchlist persistence on desktop and mobile. It skips the service worker and video playback.
+Pass `--chromium /path/to/chromium` to use an installed browser. The script builds a temporary copy with a fake token and local responses. It checks navigation, search, watchlist persistence and deferred home requests on desktop and mobile. It skips the service worker and video playback.
 
 ### Refresh the anime episode index
 

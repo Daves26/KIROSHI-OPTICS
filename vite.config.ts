@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite'
-import { resolve } from 'path'
+import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { movieIndex } from './scripts/movie-index'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
@@ -10,8 +12,19 @@ export default defineConfig({
   },
 
   plugins: [
+    movieIndex,
+    {
+      name: 'font-licenses',
+      generateBundle() {
+        for (const font of ['outfit', 'plus-jakarta-sans']) {
+          const source = readFileSync(resolve('node_modules/@fontsource-variable', font, 'LICENSE'))
+          this.emitFile({ type: 'asset', fileName: 'assets/' + font + '-LICENSE.txt', source })
+        }
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // app.ts schedules installation after the initial render.
       manifest: {
         name: 'KIROSHI OPTICS',
         short_name: 'KIROSHI',
@@ -25,17 +38,31 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // Manual registration disables vite-plugin-pwa's autoUpdate defaults.
+        clientsClaim: true,
+        skipWaiting: true,
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Keep both indexes out of the first download.
+        globIgnores: ['**/animeMapping-*.js', '**/*animeMovies-*.js'],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/api\.themoviedb\.org/,
-            handler: 'NetworkFirst',
-            options: { cacheName: 'tmdb', expiration: { maxEntries: 100, maxAgeSeconds: 86400 } }
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/(?:animeMapping|_?animeMovies)-[\w-]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'anime-mapping', expiration: { maxEntries: 4 } }
           },
           {
-            urlPattern: /fonts\.(googleapis|gstatic)\.com/,
+            urlPattern: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\//,
             handler: 'CacheFirst',
-            options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 31536000 } }
+            options: {
+              cacheName: 'tmdb-images',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 120, maxAgeSeconds: 7 * 86400, purgeOnQuotaError: true }
+            }
+          },
+          {
+            urlPattern: /^https:\/\/api\.themoviedb\.org\//,
+            handler: 'NetworkFirst',
+            options: { cacheName: 'tmdb', networkTimeoutSeconds: 2, expiration: { maxEntries: 100, maxAgeSeconds: 86400 } }
           }
         ]
       }
@@ -71,17 +98,6 @@ export default defineConfig({
     // Report compressed size
     reportCompressedSize: true,
 
-    // Manual chunks for code splitting
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          // Anilist GraphQL queries are heavy but independent
-          if (id.includes('anilist.ts')) return 'anilist'
-          // Player logic can be lazy loaded
-          if (id.includes('player.ts')) return 'player'
-        },
-      },
-    },
   },
 
   // Optimize dependencies

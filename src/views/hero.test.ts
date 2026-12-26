@@ -58,6 +58,25 @@ async function ready(): Promise<void> {
 }
 
 describe('featured movies and series', () => {
+  it('only requests visible posters in data saver mode', () => {
+    vi.stubGlobal('navigator', { connection: { saveData: true } })
+    let intersect!: (isIntersecting: boolean) => void
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+        intersect = isIntersecting => cb([{ isIntersecting }])
+      }
+      observe() {}
+      disconnect() {}
+    })
+    const img = buildResultCard({ ...film, poster_path: '/film.jpg' }).querySelector('img')!
+    intersect(false)
+    expect(img.hasAttribute('src')).toBe(false)
+    intersect(true)
+    expect(img.src).toContain('/w185/film.jpg')
+    expect(img.hasAttribute('crossorigin')).toBe(true)
+    expect(img.srcset).toBe('')
+  })
+
   it('does not reveal actions until the backdrop can be shown', async () => {
     let reveal!: () => void
     fakeImages(vi.fn().mockReturnValue(new Promise<void>(resolve => { reveal = resolve })))

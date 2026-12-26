@@ -53,6 +53,13 @@ describe('search concurrency and pagination', () => {
     expect(Array.from(document.querySelectorAll('#grid a'), a => a.getAttribute('href'))).toEqual(['#/anime/999991', '#/anime/999992', '#/movie/1'])
   })
 
+  it('deduplicates films with the compact movie index, keeping distinct anime', async () => {
+    mocks.tmdb.mockResolvedValue(result(149, 1, 1))
+    mocks.anime.mockResolvedValue({ results: [47,54].map(id => ({ id, title: 'Anime', media_type: 'anime' })), hasNextPage: false })
+    await doSearch('Movie')
+    expect(Array.from(document.querySelectorAll('#grid a'), link => link.getAttribute('href'))).toEqual(['#/movie/149', '#/anime/54'])
+  })
+
   it('keeps existing anime ahead of later movie pages', async () => {
     mocks.tmdb.mockResolvedValueOnce(result(1,1,2)).mockResolvedValueOnce(result(2,2,2))
     mocks.anime.mockResolvedValue({ results: [{id: 999991, title: 'Title', media_type: 'anime'}], hasNextPage: false })

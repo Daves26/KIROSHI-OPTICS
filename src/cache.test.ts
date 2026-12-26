@@ -24,4 +24,29 @@ describe('persistent cache', () => {
     expect(keys).toHaveLength(100)
     expect(readCache('tmdb', '104')).toBe(104)
   })
+
+  it('does not read previous responses on each new write', () => {
+    writeCache('slow', 'first', { results: [1] })
+    const read = vi.spyOn(localStorage, 'getItem')
+    try {
+      for (let i = 0; i < 20; i++) writeCache('slow', String(i), i)
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  it('honors cache changes in another tab and preserves updated entries at capacity', () => {
+    vi.useFakeTimers()
+    writeCache('tabs', 'first', 1)
+    localStorage.setItem('tabs_second', JSON.stringify({ data: 2, expires: Date.now() + 100 }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tabs_second' }))
+    for (let i = 0; i < 98; i++) writeCache('tabs', String(i), i)
+    writeCache('tabs', 'first', 42)
+    expect(readCache('tabs', 'second')).toBe(2)
+    writeCache('tabs', 'new', 3)
+    expect(readCache('tabs', 'second')).toBeNull()
+    expect(readCache('tabs', 'first')).toBe(42)
+    expect(localStorage.length).toBe(100)
+  })
 })

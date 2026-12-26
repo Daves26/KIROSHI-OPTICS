@@ -55,6 +55,30 @@ afterEach(() => {
 })
 
 describe('progressive hero image loading', () => {
+  it('offers actions before the second catalog and backdrop arrive on a slow connection', async () => {
+    vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } })
+    const backdrop = pending()
+    const tv = pending()
+    getPage.mockImplementation(async (path: string) => {
+      if (path === '/tv/top_rated') await tv.promise
+      return { results: path === '/tv/top_rated' ? [series(3)] : [movie(1), movie(2)], total_pages: 1 }
+    })
+    const images = mockImages(() => backdrop.promise)
+    initHero(el('hero'))
+    await vi.waitFor(() => expect(featured()).toBe('#/movie/1'))
+    expect(document.querySelector<HTMLElement>('.actions')?.hidden).toBe(false)
+    expect(images).toHaveLength(1)
+    expect(images[0]?.src).toContain('/w780/')
+    backdrop.resolve()
+    await vi.waitFor(() => expect(document.querySelectorAll('img.selected')).toHaveLength(1))
+    tv.resolve()
+    await vi.waitFor(() => expect(document.querySelectorAll('.hero-art img')).toHaveLength(2))
+    expect(images).toHaveLength(2)
+    el('heroNext').click()
+    expect(featured()).toBe('#/tv/3')
+    await vi.waitFor(() => expect(images).toHaveLength(3))
+  })
+
   it('shows another decoded image without waiting for the first and retains manual selection if the first arrives later', async () => {
     const slow = pending()
     mockImages(image => image.src.endsWith('/movie-1.jpg') ? slow.promise : Promise.resolve())

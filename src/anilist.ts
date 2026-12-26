@@ -1,5 +1,5 @@
 import type { AniListMedia, AniListAiringSchedule, NormalizedAnime, AniListDetailResponse } from './types.js'
-import { readCache, writeCache } from './cache.js'
+import { cachedRequest } from './cache.js'
 
 const ANILIST_API = 'https://graphql.anilist.co'
 const CACHE_KEY = 'kiroshi_anilist_cache'
@@ -40,52 +40,38 @@ interface GraphQLResponse<T = unknown> {
   errors?: Array<{ message: string }>
 }
 
-async function anilistQuery<T = unknown>(
-  query: string,
-  variables: Record<string, unknown> = {},
-  retries: number = 0
-): Promise<T> {
-  const cacheKey = JSON.stringify({ query, variables })
+function anilistQuery<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const body = JSON.stringify({ query, variables })
+  return cachedRequest(CACHE_KEY, body, () => fetchAnime<T>(body))
+}
 
-  const cached = readCache<T>(CACHE_KEY, cacheKey)
-  if (cached) return cached
-
-  try {
-    const res = await fetch(ANILIST_API, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ query, variables }),
-    })
-
-    if (!res.ok) {
-      if (res.status === 429 && retries < MAX_RETRIES) {
-        const seconds = parseInt(res.headers.get('Retry-After') ?? '', 10)
-        const waitMs = Number.isNaN(seconds) ? RETRY_DELAY_MS * (retries + 1) : seconds * 1000
-        window.dispatchEvent(new CustomEvent('ratelimit', {
-          detail: { waitMs, retries, source: 'anilist' }
-        }))
-
-        await new Promise(r => setTimeout(r, waitMs))
-        return anilistQuery<T>(query, variables, retries + 1)
+async function fetchAnime<T>(body: string): Promise<T> {
+  for (let retries = 0; ; retries++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    let waitMs = RETRY_DELAY_MS * (retries + 1)
+    try {
+      const res = await fetch(ANILIST_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body, signal: controller.signal,
+      })
+      if (res.ok) {
+        const json: GraphQLResponse<T> = await res.json()
+        if (json.errors) throw new Error(json.errors[0]?.message ?? 'AniList error')
+        return json.data
       }
-      throw new Error(`AniList API error: ${res.status}`)
+      if (res.status !== 429 || retries === MAX_RETRIES) throw new Error('AniList API error: ' + res.status)
+      const seconds = parseInt(res.headers.get('Retry-After') ?? '', 10)
+      if (seconds > 10) throw new Error('AniList API error: 429')
+      if (seconds >= 0) waitMs = seconds * 1000
+      window.dispatchEvent(new CustomEvent('ratelimit', { detail: { waitMs, retries, source: 'anilist' } }))
+    } catch (err) {
+      if (controller.signal.aborted || retries === MAX_RETRIES || !(err instanceof TypeError)) throw err
+    } finally {
+      clearTimeout(timer)
     }
-
-    const json: GraphQLResponse<T> = await res.json()
-    if (json.errors) throw new Error(json.errors[0]?.message ?? 'AniList error')
-
-    writeCache(CACHE_KEY, cacheKey, json.data)
-    return json.data
-  } catch (err: any) {
-    // Network error - retry
-    if (retries < MAX_RETRIES && (err.name === 'TypeError' || err.message?.includes('fetch'))) {
-      await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (retries + 1)))
-      return anilistQuery<T>(query, variables, retries + 1)
-    }
-    throw err
+    await new Promise(r => setTimeout(r, waitMs))
   }
 }
 
