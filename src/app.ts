@@ -400,7 +400,6 @@ initErrorHandlers()
 updateTheme()
 setupGlass()
 setupSearch()
-setupClippedPagerFocus()
 setupDetailPosterHold()
 if (!location.hash || location.hash === '#/' || location.hash === '#mainContent') ensureHome()
 
@@ -414,20 +413,6 @@ const header = document.querySelector('.header')!
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 24), { passive: true })
 window.addEventListener('hashchange', handleRoute)
 if (location.hash) handleRoute()
-
-function setupClippedPagerFocus(): void {
-  const mobile = window.matchMedia('(max-width: 680px)')
-  const sync = () => {
-    for (const button of document.querySelectorAll<HTMLButtonElement>('.row-nav button')) {
-      if (mobile.matches) button.tabIndex = -1
-      else button.removeAttribute('tabindex')
-    }
-  }
-  mobile.addEventListener('change', sync)
-  const rows = domRefs.homeRows
-  new MutationObserver(sync).observe(rows, { childList: true, subtree: true })
-  sync()
-}
 
 function setupDetailPosterHold(): void {
   const content = domRefs.detailContent
