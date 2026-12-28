@@ -68,13 +68,18 @@ describe('featured movies and series', () => {
       observe() {}
       disconnect() {}
     })
-    const img = buildResultCard({ ...film, poster_path: '/film.jpg' }).querySelector('img')!
+    const eager = buildResultCard({ ...film, poster_path: '/film.jpg' }).querySelector('img')!
+    expect(eager.loading).toBe('eager')
+    expect(eager.src).toContain('/w185/film.jpg')
+    expect(eager.hasAttribute('crossorigin')).toBe(true)
+    expect(eager.srcset).toBe('')
+    for (let i = 0; i < 12; i++) buildResultCard({ ...film, id: film.id + i + 1, poster_path: `/later-${i}.jpg` })
+    const later = buildResultCard({ ...film, id: film.id + 99, poster_path: '/offscreen.jpg' }).querySelector('img')!
+    expect(later.loading).toBe('lazy')
     intersect(false)
-    expect(img.hasAttribute('src')).toBe(false)
+    expect(later.hasAttribute('src')).toBe(false)
     intersect(true)
-    expect(img.src).toContain('/w185/film.jpg')
-    expect(img.hasAttribute('crossorigin')).toBe(true)
-    expect(img.srcset).toBe('')
+    expect(later.src).toContain('/w185/offscreen.jpg')
   })
 
   it('does not reveal actions until the backdrop can be shown', async () => {

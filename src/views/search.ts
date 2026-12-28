@@ -382,7 +382,7 @@ function paintSearchResults(all: SearchItem[][], version: number): void {
   if (version !== searchVersion) return
   // Keep the skeleton grid until the first source returns, then paint cards
   // immediately so the LCP poster is not delayed. First visible posters stay
-  // eager/high through buildResultCard.
+  // eager through buildResultCard.
   renderResults(all)
 }
 

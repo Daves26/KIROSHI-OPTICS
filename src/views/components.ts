@@ -39,7 +39,7 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
     <a class="card-open" href="#/${type}/${id}" aria-label="${resume ? 'Continue watching' : 'View'} ${escHtml(title + context)}">
       <div class="result-poster">
         ${icon('scan')}
-        ${poster ? `<img ${tmdb ? 'crossorigin' : ''} alt="" width="342" height="513" loading="${eager ? 'eager' : 'lazy'}" fetchpriority="${eager ? 'high' : 'low'}" decoding="async">` : ''}
+        ${poster ? `<img ${tmdb ? 'crossorigin' : ''} alt="" width="342" height="513" loading="${eager ? 'eager' : 'lazy'}" fetchpriority="low" decoding="async">` : ''}
       </div>
       <div class="result-info">
         <span class="result-title" title="${escHtml(title)}">${escHtml(title)}</span>
@@ -57,14 +57,15 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
       else img.remove()
     }
     img.onload = img.onerror = reveal
-    if (limited && 'IntersectionObserver' in window) {
+    if (limited && !eager && 'IntersectionObserver' in window) {
       // Native lazy loading may start several screens of posters at once on 3G.
-      img.fetchPriority = eager ? 'high' : 'low'
+      // Eager posters assign src immediately so the first paint does not wait on the observer.
+      img.fetchPriority = 'low'
       const observer = new IntersectionObserver(([entry]) => {
         if (!entry?.isIntersecting) return
         observer.disconnect()
         img.src = poster
-      }, { rootMargin: eager ? '120px' : '60px' })
+      }, { rootMargin: '60px' })
       observer.observe(img)
     } else img.src = poster
   }
