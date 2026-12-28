@@ -47,6 +47,43 @@ export function refreshEpisodeProgress() {
   }
 }
 
+function descriptionsShown(): boolean {
+  return !window.matchMedia('(max-width: 540px)').matches
+}
+
+function attachDescriptionExpander(row: HTMLElement, desc: HTMLElement): void {
+  if (row.querySelector('.expand-description')) return
+  const expand = document.createElement('button')
+  expand.className = 'expand-description'
+  expand.textContent = 'Full description'
+  expand.setAttribute('aria-controls', desc.id)
+  expand.setAttribute('aria-expanded', 'false')
+  expand.onclick = () => {
+    const open = desc.classList.toggle('expanded')
+    expand.setAttribute('aria-expanded', String(open))
+    expand.textContent = open ? 'Show less' : 'Full description'
+  }
+  row.append(expand)
+}
+
+function syncDescriptionExpanders(): void {
+  const show = descriptionsShown()
+  for (const row of dom.episodesContent.querySelectorAll<HTMLElement>('.episode-row')) {
+    const desc = row.querySelector<HTMLElement>('.ep-desc')
+    const expand = row.querySelector('.expand-description')
+    if (!desc) continue
+    if (show) attachDescriptionExpander(row, desc)
+    else expand?.remove()
+  }
+}
+
+let watchingDescriptionLayout = false
+function watchDescriptionLayout(): void {
+  if (watchingDescriptionLayout) return
+  watchingDescriptionLayout = true
+  window.matchMedia('(max-width: 540px)').addEventListener('change', syncDescriptionExpanders)
+}
+
 function renderEpisodes(numbers: number[], build: (idx: number) => HTMLButtonElement, notice = ''): void {
   const content = dom.episodesContent
   const form = document.querySelector<HTMLFormElement>('#episodeTools')
@@ -54,6 +91,7 @@ function renderEpisodes(numbers: number[], build: (idx: number) => HTMLButtonEle
   const field = document.querySelector<HTMLInputElement>('#episodeNumber')
   const size = 48
   let start = 0
+  watchDescriptionLayout()
   function page(index: number) {
     start = Math.floor(index / size) * size
     content.replaceChildren()
@@ -71,19 +109,7 @@ function renderEpisodes(numbers: number[], build: (idx: number) => HTMLButtonEle
       row.className = 'episode-row'
       row.append(button)
       const desc = button.querySelector<HTMLElement>('.ep-desc')
-      if (desc) {
-        const expand = document.createElement('button')
-        expand.className = 'expand-description'
-        expand.textContent = 'Full description'
-        expand.setAttribute('aria-controls', desc.id)
-        expand.setAttribute('aria-expanded', 'false')
-        expand.onclick = () => {
-          const open = desc.classList.toggle('expanded')
-          expand.setAttribute('aria-expanded', String(open))
-          expand.textContent = open ? 'Show less' : 'Full description'
-        }
-        row.append(expand)
-      }
+      if (desc && descriptionsShown()) attachDescriptionExpander(row, desc)
       content.append(row)
     })
     refreshEpisodeProgress()

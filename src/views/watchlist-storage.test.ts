@@ -28,6 +28,19 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren() })
 
+it('hides Find and Sort until at least one title is saved', () => {
+  document.body.innerHTML = `<section id="favsView"><div class="tools">
+    <input id="listQuery"><select id="listOrder"><option value="date">Date</option><option value="title">Title</option></select>
+    <p id="listCount"></p></div><div id="favsGrid"></div></section>`
+  initViewContext({ favsGrid: document.getElementById('favsGrid')! } as never, {} as never)
+  renderFavorites()
+  expect(document.querySelector<HTMLElement>('#favsView .tools')?.hidden).toBe(true)
+  localStorage.setItem(LS_FAVS_KEY, JSON.stringify({ 'tmdb:movie:7': film }))
+  renderFavorites()
+  expect(document.querySelector<HTMLElement>('#favsView .tools')?.hidden).toBe(false)
+  expect(cardCount()).toBe(1)
+})
+
 it('does not replace existing titles when Save cannot read storage', () => {
   const raw = JSON.stringify({ 'tmdb:tv:9': series })
   localStorage.setItem(LS_FAVS_KEY, raw)

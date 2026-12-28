@@ -58,8 +58,11 @@ export class VirtualScroller<T> {
     const rowHeight = (measured || width * 1.5 + (css('--info-height') || 105)) + this.gap
     if (rowHeight !== this.rowHeight) {
       this.rowHeight = rowHeight
-      for (const card of this.grid.children) {
-        (card as HTMLElement).style.minHeight = `${rowHeight - this.gap}px`
+      for (const item of this.grid.children) {
+        const row = item as HTMLElement
+        row.style.minHeight = `${rowHeight - this.gap}px`
+        const card = row.firstElementChild as HTMLElement | null
+        if (card) card.style.minHeight = `${rowHeight - this.gap}px`
       }
     }
     this.grid.style.gridTemplateColumns = styles.gridTemplateColumns
@@ -77,11 +80,14 @@ export class VirtualScroller<T> {
   private buildCards(start: number, end: number): HTMLElement[] {
     return this.items.slice(start, end).map((item, index) => {
       const card = this.renderCard(item)
-      card.setAttribute('role', 'listitem')
-      card.setAttribute('aria-posinset', String(start + index + 1))
-      card.setAttribute('aria-setsize', String(this.items.length))
+      const itemEl = document.createElement('div')
+      itemEl.setAttribute('role', 'listitem')
+      itemEl.setAttribute('aria-posinset', String(start + index + 1))
+      itemEl.setAttribute('aria-setsize', String(this.items.length))
+      itemEl.style.minHeight = `${this.rowHeight - this.gap}px`
       card.style.minHeight = `${this.rowHeight - this.gap}px`
-      return card
+      itemEl.append(card)
+      return itemEl
     })
   }
 

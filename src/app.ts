@@ -34,7 +34,7 @@ import {
   updateAllFavIcons,
   renderFavorites,
   searchFor, searchRoute, restoreFilters,
-  leaveSearch,
+  leaveSearch, restoreSearchField,
   refreshContinueWatchingRow,
   cancelSearch,
   getIsSearchTrackingActive,
@@ -42,6 +42,7 @@ import {
 import { showToast } from './toast.js'
 import { setupGlass } from './glass.js'
 import { initErrorHandlers } from './errorHandler.js'
+import { detailSkeleton } from './views/ui.js'
 
 window.addEventListener('ratelimit', ((e: Event) => {
   const detail = (e as CustomEvent).detail as { waitMs: number; retries: number; source: string }
@@ -145,7 +146,10 @@ function showView(name: ViewName): Promise<void> {
   }
 
   const ready = displayView(name, () => domRefs.playerFrame.removeAttribute('src'))
-  if (searching) document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
+  if (searching) {
+    restoreSearchField()
+    document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
+  }
   const top = name === 'home' && current !== 'home' && (!searching || current === 'detail') ? homePosition
     : name === 'favs' && current === 'detail' && detailOrigin === 'favs' ? listPosition
     : name === 'episodes' && current === 'player' ? episodePosition : name === 'detail' && !openingTitle ? detailPosition : 0
@@ -396,6 +400,7 @@ initErrorHandlers()
 updateTheme()
 setupGlass()
 setupSearch()
+setupDetailPosterHold()
 if (!location.hash || location.hash === '#/' || location.hash === '#mainContent') ensureHome()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -408,5 +413,35 @@ const header = document.querySelector('.header')!
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 24), { passive: true })
 window.addEventListener('hashchange', handleRoute)
 if (location.hash) handleRoute()
+
+function setupDetailPosterHold(): void {
+  const content = domRefs.detailContent
+  let holdTimer = 0
+  const reveal = (detail: HTMLElement) => {
+    window.clearTimeout(holdTimer)
+    content.querySelector('.detail-skeleton')?.remove()
+    detail.removeAttribute('hidden')
+    content.setAttribute('aria-busy', 'false')
+  }
+  const holdUntilPoster = () => {
+    const detail = content.querySelector<HTMLElement>('.movie-detail:not(.detail-skeleton)')
+    if (!detail) return
+    const poster = detail.querySelector<HTMLImageElement>('.movie-poster img')
+    if (!poster || poster.complete) {
+      if (content.querySelector('.detail-skeleton') && detail.hasAttribute('hidden')) reveal(detail)
+      return
+    }
+    if (!detail.hasAttribute('hidden')) {
+      if (!content.querySelector('.detail-skeleton')) content.insertAdjacentHTML('afterbegin', detailSkeleton)
+      detail.hidden = true
+      content.setAttribute('aria-busy', 'true')
+      const finish = () => reveal(detail)
+      poster.addEventListener('load', finish, { once: true })
+      poster.addEventListener('error', finish, { once: true })
+      holdTimer = window.setTimeout(finish, 1200)
+    }
+  }
+  new MutationObserver(holdUntilPoster).observe(content, { childList: true, subtree: true })
+}
 
 if (import.meta.env.DEV) window.KIROSHI = { state, clearCache, showView }
