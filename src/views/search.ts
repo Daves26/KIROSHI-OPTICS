@@ -1,4 +1,4 @@
-import { CLASSES, IMG_BASE, SKELETON_COUNT_SEARCH, SEARCH_DEBOUNCE_MS, limitedNetwork } from '../constants.js'
+import { CLASSES, SKELETON_COUNT_SEARCH, SEARCH_DEBOUNCE_MS } from '../constants.js'
 import { tmdb } from '../api.js'
 import { state } from '../state.js'
 import { normalizeTitle } from './utils.js'
@@ -98,41 +98,6 @@ export function restoreFilters(hash = ''): void {
 }
 
 const sourceKey = (item: SearchItem) => item.media_type + ':' + item.id
-
-function itemPosterUrl(item: SearchItem): string {
-  const path = ('poster_path' in item && item.poster_path) || ('posterUrl' in item && item.posterUrl) ||
-    ('backdrop_path' in item && item.backdrop_path) || ''
-  if (!path) return ''
-  if (!String(path).startsWith('/')) return String(path)
-  return IMG_BASE + (innerWidth < 640 || limitedNetwork() ? '/w185' : '/w342') + path
-}
-
-function waitForPosterUrls(urls: string[], timeoutMs = 450): Promise<void> {
-  const unique = [...new Set(urls.filter(Boolean))]
-  if (!unique.length) return Promise.resolve()
-  return new Promise(resolve => {
-    let left = unique.length
-    const timer = window.setTimeout(resolve, timeoutMs)
-    const finish = () => {
-      if (--left > 0) return
-      window.clearTimeout(timer)
-      resolve()
-    }
-    for (const url of unique) {
-      const img = new Image()
-      let settled = false
-      const settle = () => {
-        if (settled) return
-        settled = true
-        finish()
-      }
-      img.onload = img.onerror = settle
-      if (url.startsWith(IMG_BASE)) img.crossOrigin = 'anonymous'
-      img.src = url
-      if (img.complete) settle()
-    }
-  })
-}
 
 function filterHint(): HTMLElement | null {
   return document.querySelector('#filters span')
@@ -345,7 +310,7 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
       succeeded = true
       if (!batch.length && !searchGroups.length && items.length) {
         searchGroups = items.map(item => [item])
-        await paintSearchResults(searchGroups, version)
+        paintSearchResults(searchGroups, version)
         if (version !== searchVersion) return
         if (!settledCountLabel) dom.resultsCount.textContent = 'Searching other sources…'
       }
@@ -394,7 +359,7 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     settledCountLabel = incomplete ? 'Search incomplete' :
       `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${more ? ' loaded' : ''}${failed.size ? ' · Missing ' + [...failed].join(', ') : ''}`
     dom.resultsCount.textContent = settledCountLabel
-    await paintSearchResults(searchGroups, version)
+    paintSearchResults(searchGroups, version)
     if (version !== searchVersion) return
     if (!count) showSearchMessage(incomplete
       ? [...failed].join(', ') + ' unavailable. Try again to check the rest.'
@@ -413,12 +378,11 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
   }
 }
 
-async function paintSearchResults(all: SearchItem[][], version: number): Promise<void> {
-  if (dom.resultsGrid.querySelector('.skeleton-card')) {
-    const preview = all.slice(0, 8).flatMap(group => group[0] ? [group[0]] : [])
-    await waitForPosterUrls(preview.map(itemPosterUrl))
-    if (version !== searchVersion) return
-  }
+function paintSearchResults(all: SearchItem[][], version: number): void {
+  if (version !== searchVersion) return
+  // Keep the skeleton grid until the first source returns, then paint cards
+  // immediately so the LCP poster is not delayed. First visible posters stay
+  // eager/high through buildResultCard.
   renderResults(all)
 }
 

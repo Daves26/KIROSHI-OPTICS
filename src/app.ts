@@ -42,7 +42,6 @@ import {
 import { showToast } from './toast.js'
 import { setupGlass } from './glass.js'
 import { initErrorHandlers } from './errorHandler.js'
-import { detailSkeleton } from './views/ui.js'
 
 window.addEventListener('ratelimit', ((e: Event) => {
   const detail = (e as CustomEvent).detail as { waitMs: number; retries: number; source: string }
@@ -416,30 +415,22 @@ if (location.hash) handleRoute()
 
 function setupDetailPosterHold(): void {
   const content = domRefs.detailContent
-  let holdTimer = 0
-  const reveal = (detail: HTMLElement) => {
-    window.clearTimeout(holdTimer)
-    content.querySelector('.detail-skeleton')?.remove()
-    detail.removeAttribute('hidden')
-    content.setAttribute('aria-busy', 'false')
-  }
   const holdUntilPoster = () => {
     const detail = content.querySelector<HTMLElement>('.movie-detail:not(.detail-skeleton)')
     if (!detail) return
+    // Keep the rendered detail in the layout. Hiding it behind a shorter
+    // skeleton shifts the cast block when the poster arrives.
+    detail.removeAttribute('hidden')
+    content.querySelector('.detail-skeleton')?.remove()
     const poster = detail.querySelector<HTMLImageElement>('.movie-poster img')
     if (!poster || poster.complete) {
-      if (content.querySelector('.detail-skeleton') && detail.hasAttribute('hidden')) reveal(detail)
+      content.setAttribute('aria-busy', 'false')
       return
     }
-    if (!detail.hasAttribute('hidden')) {
-      if (!content.querySelector('.detail-skeleton')) content.insertAdjacentHTML('afterbegin', detailSkeleton)
-      detail.hidden = true
-      content.setAttribute('aria-busy', 'true')
-      const finish = () => reveal(detail)
-      poster.addEventListener('load', finish, { once: true })
-      poster.addEventListener('error', finish, { once: true })
-      holdTimer = window.setTimeout(finish, 1200)
-    }
+    content.setAttribute('aria-busy', 'true')
+    const finish = () => content.setAttribute('aria-busy', 'false')
+    poster.addEventListener('load', finish, { once: true })
+    poster.addEventListener('error', finish, { once: true })
   }
   new MutationObserver(holdUntilPoster).observe(content, { childList: true, subtree: true })
 }
