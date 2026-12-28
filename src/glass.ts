@@ -1,10 +1,13 @@
-// One set of listeners also covers controls rendered after a request.
+// Pointer lighting is decorative. Keep it off for reduced motion and coarse pointers.
 export function setupGlass(): void {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const hover = window.matchMedia('(hover: hover) and (pointer: fine)')
+  if (reduced.matches || !hover.matches) return
+
   let press: { target: HTMLElement; box: DOMRect; x: number; y: number } | null = null
 
   function reflect(event: PointerEvent): void {
-    if (reduced.matches || !event.isPrimary || !(event.target instanceof Element)) return
+    if (reduced.matches || !hover.matches || !event.isPrimary || !(event.target instanceof Element)) return
     const target = press?.target ?? event.target.closest<HTMLElement>('.glass:not(:disabled)')
     if (!target) return
     if (event.type === 'pointerdown' && event.button === 0 && !target.classList.contains('pager')) {
@@ -17,10 +20,10 @@ export function setupGlass(): void {
     if (!press) return
     const dx = Math.tanh((event.clientX - press.x) / 44)
     const dy = Math.tanh((event.clientY - press.y) / 38)
-    target.style.setProperty('--pull-x', `${dx * 7}px`)
-    target.style.setProperty('--pull-y', `${dy * 5}px`)
-    target.style.setProperty('--stretch-x', String(.98 + Math.abs(dx) * .086 - Math.abs(dy) * .025))
-    target.style.setProperty('--stretch-y', String(.98 + Math.abs(dy) * .105 - Math.abs(dx) * .05))
+    target.style.setProperty('--pull-x', `${dx * 4}px`)
+    target.style.setProperty('--pull-y', `${dy * 3}px`)
+    target.style.setProperty('--stretch-x', String(.99 + Math.abs(dx) * .03))
+    target.style.setProperty('--stretch-y', String(.99 + Math.abs(dy) * .03))
   }
 
   function release(): void {
