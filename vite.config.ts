@@ -60,6 +60,15 @@ export default defineConfig({
             }
           },
           {
+            urlPattern: /^https:\/\/s4\.anilist\.co\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'anilist-images',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 80, maxAgeSeconds: 7 * 86400, purgeOnQuotaError: true }
+            }
+          },
+          {
             urlPattern: /^https:\/\/api\.themoviedb\.org\//,
             handler: 'NetworkFirst',
             options: { cacheName: 'tmdb', networkTimeoutSeconds: 2, expiration: { maxEntries: 100, maxAgeSeconds: 86400 } }

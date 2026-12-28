@@ -40,13 +40,41 @@ async function candidates(category: 'top-movies' | 'top-series', previous: strin
   return pool
 }
 
+function readLastFeature(): string | null {
+  try { return sessionStorage.getItem(LAST_FEATURE) } catch { return null }
+}
+
+function beginCatalog(previous: string | null) {
+  return {
+    movies: candidates('top-movies', previous).catch(() => [] as Feature[]),
+    series: candidates('top-series', previous).catch(() => [] as Feature[]),
+  }
+}
+
+function preloadBackdrop(url: string): void {
+  for (const link of document.head.querySelectorAll('link[rel="preload"]')) {
+    if (link.getAttribute('href') === url) return
+  }
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'image'
+  link.href = url
+  link.crossOrigin = 'anonymous'
+  link.fetchPriority = 'high'
+  document.head.append(link)
+}
+
 async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): Promise<HTMLImageElement | null> {
   const image = new Image(1280, 720)
   image.alt = ''
   image.crossOrigin = 'anonymous'
+  image.loading = 'eager'
+  image.decoding = 'async'
   image.fetchPriority = first ? 'high' : 'low'
   const size = limitedNetwork() || window.innerWidth * window.devicePixelRatio <= 780 ? 'w780' : 'w1280'
-  image.src = `${IMG_BASE}/${size}${data.backdrop_path}`
+  const url = `${IMG_BASE}/${size}${data.backdrop_path}`
+  if (first) preloadBackdrop(url)
+  image.src = url
   let timer: number | undefined
   try {
     const loaded = await Promise.race([
@@ -64,6 +92,9 @@ async function loadBackdrop(data: Feature, first: boolean, timeoutMs: number): P
 
 export function initHero(hero: HTMLElement): void {
   const limited = limitedNetwork()
+  // Kick off the featured catalogs before carousel chrome so the LCP backdrop
+  // URL is known as soon as TMDB responds.
+  let catalogs: ReturnType<typeof beginCatalog> | null = beginCatalog(readLastFeature())
   let refill: (() => void) | undefined
   const art = hero.querySelector<HTMLElement>('.hero-art')!
   const info = hero.querySelector<HTMLElement>('#heroInfo')!
@@ -207,14 +238,15 @@ export function initHero(hero: HTMLElement): void {
   })
 
   async function start(): Promise<void> {
-    let previous: string | null = null
-    try { previous = sessionStorage.getItem(LAST_FEATURE) } catch { /* Shuffle without history. */ }
+    const lastFeature = readLastFeature()
+    const pending = catalogs ?? beginCatalog(lastFeature)
+    catalogs = null
     let movies: Feature[] = [], series: Feature[] = []
-    const filmList = candidates('top-movies', previous).catch(() => []).then(items => movies = items)
-    const showList = candidates('top-series', previous).catch(() => []).then(items => series = items)
+    const filmList = pending.movies.then(items => movies = items)
+    const showList = pending.series.then(items => series = items)
     let pendingCatalog = true
     const both = Promise.all([filmList, showList]).then(() => { pendingCatalog = false })
-    let preferSeries = previous ? previous.startsWith('movie:') : Math.random() < .5
+    let preferSeries = lastFeature ? lastFeature.startsWith('movie:') : Math.random() < .5
 
     // Start decoding as soon as either catalog can supply a candidate, even
     // if the browser does not expose its connection speed. If both are ready
