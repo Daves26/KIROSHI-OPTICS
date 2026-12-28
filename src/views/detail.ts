@@ -164,9 +164,9 @@ function renderDetail(item: MediaItem, backdrop: string | null, meta: string[], 
   content.setAttribute('aria-busy', 'false')
   content.innerHTML = `
     <div class="movie-detail">
-      ${backdrop ? `<img class="detail-art" fetchpriority="low" ${type === 'anime' ? '' : 'crossorigin'} src="${escHtml(backdrop)}" alt="" width="1280" height="720">` : ''}
+      ${backdrop ? `<img class="detail-art" fetchpriority="high" loading="eager" decoding="async" ${type === 'anime' ? '' : 'crossorigin'} src="${escHtml(backdrop)}" alt="" width="1280" height="720">` : ''}
       <div class="movie-poster">
-        ${poster ? `<img ${path?.startsWith('/') ? 'crossorigin' : ''} src="${escHtml(poster)}" alt="" width="500" height="750" fetchpriority="high">` : icon('scan')}
+        ${poster ? `<img ${path?.startsWith('/') ? 'crossorigin' : ''} src="${escHtml(poster)}" alt="" width="500" height="750" fetchpriority="high" loading="eager" decoding="async">` : icon('scan')}
       </div>
       <div class="movie-info">
         <p class="eyebrow">${icon('scan')}${label}</p>
