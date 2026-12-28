@@ -34,7 +34,7 @@ import {
   updateAllFavIcons,
   renderFavorites,
   searchFor, searchRoute, restoreFilters,
-  leaveSearch,
+  leaveSearch, restoreSearchField,
   refreshContinueWatchingRow,
   cancelSearch,
   getIsSearchTrackingActive,
@@ -145,7 +145,10 @@ function showView(name: ViewName): Promise<void> {
   }
 
   const ready = displayView(name, () => domRefs.playerFrame.removeAttribute('src'))
-  if (searching) document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
+  if (searching) {
+    restoreSearchField()
+    document.title = `Search “${state.searchQuery}” — KIROSHI OPTICS`
+  }
   const top = name === 'home' && current !== 'home' && (!searching || current === 'detail') ? homePosition
     : name === 'favs' && current === 'detail' && detailOrigin === 'favs' ? listPosition
     : name === 'episodes' && current === 'player' ? episodePosition : name === 'detail' && !openingTitle ? detailPosition : 0
@@ -396,6 +399,7 @@ initErrorHandlers()
 updateTheme()
 setupGlass()
 setupSearch()
+setupDetailPosterHold()
 if (!location.hash || location.hash === '#/' || location.hash === '#mainContent') ensureHome()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -408,5 +412,27 @@ const header = document.querySelector('.header')!
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 24), { passive: true })
 window.addEventListener('hashchange', handleRoute)
 if (location.hash) handleRoute()
+
+function setupDetailPosterHold(): void {
+  const content = domRefs.detailContent
+  const holdUntilPoster = () => {
+    const detail = content.querySelector<HTMLElement>('.movie-detail:not(.detail-skeleton)')
+    if (!detail) return
+    // Keep the rendered detail in the layout. Hiding it behind a shorter
+    // skeleton shifts the cast block when the poster arrives.
+    detail.removeAttribute('hidden')
+    content.querySelector('.detail-skeleton')?.remove()
+    const poster = detail.querySelector<HTMLImageElement>('.movie-poster img')
+    if (!poster || poster.complete) {
+      content.setAttribute('aria-busy', 'false')
+      return
+    }
+    content.setAttribute('aria-busy', 'true')
+    const finish = () => content.setAttribute('aria-busy', 'false')
+    poster.addEventListener('load', finish, { once: true })
+    poster.addEventListener('error', finish, { once: true })
+  }
+  new MutationObserver(holdUntilPoster).observe(content, { childList: true, subtree: true })
+}
 
 if (import.meta.env.DEV) window.KIROSHI = { state, clearCache, showView }

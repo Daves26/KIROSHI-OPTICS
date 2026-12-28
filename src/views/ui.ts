@@ -9,7 +9,8 @@ export function icon(name: 'back' | 'forward' | 'heart' | 'check' | 'star' | 'cr
 
 export function showCardSkeletons(grid: HTMLElement, count: number): void {
   grid.innerHTML = `<div class="${CLASSES.RESULT_CARD} skeleton-card" aria-hidden="true">
-    <div class="result-poster skeleton"></div><div class="result-info"></div>
+    <div class="result-poster skeleton"></div>
+    <div class="result-info"><span class="skeleton skeleton-line"></span><span class="skeleton skeleton-line short"></span></div>
   </div>`.repeat(count)
 }
 

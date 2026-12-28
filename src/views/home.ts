@@ -6,6 +6,19 @@ import { buildContinueWatchingCard, buildResultCard } from './components.js'
 import { showCardSkeletons, icon, navigateInPlace } from './ui.js'
 import { initHero } from './hero.js'
 
+let shelfResize: ResizeObserver | undefined
+function watchShelf(shelf: HTMLElement): void {
+  shelfResize ??= new ResizeObserver(entries => {
+    requestAnimationFrame(() => {
+      for (const entry of entries) {
+        const target = entry.target as HTMLElement
+        if (target.isConnected) updatePager(target)
+      }
+    })
+  })
+  shelfResize.observe(shelf)
+}
+
 const firstRows = ['popular-movies', 'trending', 'top-series', 'trending-anime']
 
 export function loadHomeRows(): void {
@@ -148,7 +161,7 @@ export function buildShelf(section: HTMLElement, title: string, categoryId?: str
   pager.querySelector<HTMLButtonElement>('.prev')!.onclick = () => move(-1)
   pager.querySelector<HTMLButtonElement>('.next')!.onclick = () => move(1)
   shelf.onscroll = () => updatePager(shelf)
-  // No per-row window listeners. Unreferenced rows and their observers can be collected together.
-  new ResizeObserver(() => requestAnimationFrame(() => { if (shelf.isConnected) updatePager(shelf) })).observe(shelf)
+  // One observer covers home rows, seasons, cast and related titles.
+  watchShelf(shelf)
   return shelf
 }

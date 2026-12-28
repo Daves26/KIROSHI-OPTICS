@@ -6,11 +6,31 @@ import { escHtml } from './utils.js'
 import { bindSave, icon, navigateInPlace } from './ui.js'
 import { actions } from './context.js'
 
+let posterBatch = 0
+let posterBatchQueued = false
+
+function firstVisiblePosterBudget(): number {
+  const cols = innerWidth < 540 ? 3 : innerWidth < 680 ? 4 : innerWidth < 820 ? 4 : innerWidth < 1020 ? 5 : innerWidth < 1500 ? 6 : 7
+  return cols * 2
+}
+
+function takeEagerPosterSlot(): boolean {
+  if (!posterBatchQueued) {
+    posterBatchQueued = true
+    queueMicrotask(() => {
+      posterBatchQueued = false
+      posterBatch = 0
+    })
+  }
+  return posterBatch++ < firstVisiblePosterBudget()
+}
+
 function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media_type'>, meta: string, resume = false, context = ''): HTMLElement {
   const { title, media_type: type, id, poster_path: path } = item
   const limited = limitedNetwork()
   const tmdb = path?.startsWith('/')
   const poster = tmdb ? IMG_BASE + (innerWidth < 640 || limited ? '/w185' : '/w342') + path : path
+  const eager = !!poster && takeEagerPosterSlot()
   const card = document.createElement('article')
   card.className = CLASSES.RESULT_CARD
   card.dataset.id = String(id)
@@ -19,7 +39,7 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
     <a class="card-open" href="#/${type}/${id}" aria-label="${resume ? 'Continue watching' : 'View'} ${escHtml(title + context)}">
       <div class="result-poster">
         ${icon('scan')}
-        ${poster ? `<img ${tmdb ? 'crossorigin' : ''} alt="" width="342" height="513" loading="lazy" decoding="async">` : ''}
+        ${poster ? `<img ${tmdb ? 'crossorigin' : ''} alt="" width="342" height="513" loading="${eager ? 'eager' : 'lazy'}" fetchpriority="low" decoding="async">` : ''}
       </div>
       <div class="result-info">
         <span class="result-title" title="${escHtml(title)}">${escHtml(title)}</span>
@@ -37,8 +57,9 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
       else img.remove()
     }
     img.onload = img.onerror = reveal
-    if (limited && 'IntersectionObserver' in window) {
+    if (limited && !eager && 'IntersectionObserver' in window) {
       // Native lazy loading may start several screens of posters at once on 3G.
+      // Eager posters assign src immediately so the first paint does not wait on the observer.
       img.fetchPriority = 'low'
       const observer = new IntersectionObserver(([entry]) => {
         if (!entry?.isIntersecting) return
@@ -60,10 +81,11 @@ export function buildResultCard(item: MediaItem | NormalizedAnime | TmdbMedia, r
   const path = item.poster_path || ('posterUrl' in item && item.posterUrl) || ('backdrop_path' in item && item.backdrop_path) || null
   const media = { id: item.id, title, media_type: type, poster_path: path, year, rating }
   const label = type === 'tv' ? 'Series' : type === 'anime' ? 'Anime' : 'Movie'
+  const score = rating && rating !== '0.0' ? String(rating) : ''
   const card = cardShell(media, `
     <span class="card-kind">${label}</span>
     ${year ? `<span>${escHtml(String(year))}</span>` : ''}
-    ${rating && rating !== '0.0' ? `<span class="score">${icon('star')}${escHtml(String(rating))}</span>` : ''}`, false, ', ' + [label, year].filter(Boolean).join(', '))
+    ${score ? `<span class="score">${icon('star')}${escHtml(score)}</span>` : ''}`, false, ', ' + [label, year, score].filter(Boolean).join(', '))
   card.querySelector('a')!.onclick = event => navigateInPlace(event, () => {
     if (type === 'anime') actions.onOpenAnime(item.id)
     else actions.onOpenDetail(item.id, type)

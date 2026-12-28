@@ -20,6 +20,7 @@ let tmdbHasMore = true
 let animeHasMore = true
 let searchBusy = false
 let searchScroller: VirtualScroller<SearchItem> | null = null
+let settledCountLabel = ''
 
 function invalidateSearch(): void {
   searchVersion++
@@ -41,13 +42,22 @@ let previousViewBeforeSearch: ViewName | null = null
 let previousScrollPosBeforeSearch = 0
 let pendingInput: number | undefined
 
+function syncSearchField(query: string): void {
+  if (dom.searchInput.value !== query) dom.searchInput.value = query
+  dom.clearBtn.classList.toggle('visible', !!query)
+}
+
+export function restoreSearchField(): void {
+  if (!getIsSearchTrackingActive() || !state.searchQuery) return
+  syncSearchField(state.searchQuery)
+}
+
 // A new selection replaces the detail/episode state we could previously return to.
 export function leaveSearch(openingTitle: boolean): void {
   window.clearTimeout(pendingInput)
-  if (dom.searchInput.value.trim() !== state.searchQuery) {
-    dom.searchInput.value = state.searchQuery
-    dom.clearBtn.classList.toggle('visible', !!state.searchQuery)
-  }
+  // Keep the session so Back can restore results, but don't leave the query
+  // sitting in the header on detail, category, watchlist, or episodes.
+  syncSearchField('')
   if (openingTitle && previousViewBeforeSearch && ['detail', 'episodes', 'player'].includes(previousViewBeforeSearch)) {
     previousViewBeforeSearch = 'home'
     previousScrollPosBeforeSearch = 0
@@ -89,6 +99,25 @@ export function restoreFilters(hash = ''): void {
 
 const sourceKey = (item: SearchItem) => item.media_type + ':' + item.id
 
+function filterHint(): HTMLElement | null {
+  return document.querySelector('#filters span')
+}
+
+function bindFilterHint(): void {
+  const hint = filterHint()
+  if (!hint) return
+  if (!hint.id) hint.id = 'filterHint'
+  hint.setAttribute('role', 'status')
+  for (const input of filterInputs()) input?.setAttribute('aria-describedby', hint.id)
+}
+
+function updateFilterFeedback(visible: number, loaded: number, filtering: boolean): void {
+  const hint = filterHint()
+  if (hint) hint.textContent = filtering ? visible + ' of ' + loaded + ' loaded titles' : 'Filters apply to loaded titles'
+  if (filtering) dom.resultsCount.textContent = visible + ' of ' + loaded + ' loaded titles'
+  else if (settledCountLabel) dom.resultsCount.textContent = settledCountLabel
+}
+
 // Keep every source route, but give a known film a single slot in the order it first appeared.
 function groupResults(index?: Record<number, number>): SearchItem[][] {
   const groups = new Map<string, SearchItem[]>()
@@ -120,8 +149,7 @@ function renderResults(all: SearchItem[][]): void {
     items.push(visible)
     if (card && group.some(item => String(item.id) === card.dataset.id && item.media_type === card.dataset.mediaType)) focusedVisible = visible
   }
-  const hint = document.querySelector('#filters span')
-  if (hint) hint.textContent = format?.value || year?.value ? items.length + ' of ' + all.length + ' loaded titles' : 'Filters apply to loaded titles'
+  updateFilterFeedback(items.length, all.length, !!(format?.value || year?.value))
   if (!items.length && all.length) {
     searchScroller?.destroy()
     searchScroller = null
@@ -154,6 +182,7 @@ export function searchFor(q: string): void {
 }
 
 export function setupSearch(): void {
+  bindFilterHint()
   function applyFilters() {
     history.replaceState(history.state, '', searchRoute())
     if (searchGroups.length) renderResults(searchGroups)
@@ -236,9 +265,9 @@ export function resetSearchSession(): void {
   previousViewBeforeSearch = null
   previousScrollPosBeforeSearch = 0
   state.searchQuery = ''
+  settledCountLabel = ''
   restoreFilters()
-  dom.searchInput.value = ''
-  dom.clearBtn.classList.remove('visible')
+  syncSearchField('')
   dom.searchResults?.classList.add(CLASSES.HIDDEN)
   dom.homeRows?.classList.remove(CLASSES.HIDDEN)
   dom.hero?.classList.remove(CLASSES.HIDDEN)
@@ -253,11 +282,13 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
   searchBusy = true
   dom.loadMoreBtn.disabled = true
   if (!append) {
+    settledCountLabel = ''
     state.searchQuery = query
     actions.onShowView('home')
+    if (!dom.searchInput.value.trim()) restoreSearchField()
     dom.resultsTitle.textContent = `“${query}”`
     dom.resultsCount.textContent = 'Searching…'
-    const hint = document.querySelector('#filters span')
+    const hint = filterHint()
     if (hint) hint.textContent = 'Filters apply to loaded titles'
     dom.loadMoreBtn.textContent = 'Load more'
     dom.loadMoreBtn.removeAttribute('aria-label')
@@ -279,8 +310,9 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
       succeeded = true
       if (!batch.length && !searchGroups.length && items.length) {
         searchGroups = items.map(item => [item])
-        renderResults(searchGroups)
-        dom.resultsCount.textContent = 'Searching other sources…'
+        paintSearchResults(searchGroups, version)
+        if (version !== searchVersion) return
+        if (!settledCountLabel) dom.resultsCount.textContent = 'Searching other sources…'
       }
       batch.push(...items)
     } catch { failed.add(name) }
@@ -324,9 +356,11 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
     const count = searchGroups.length
     const incomplete = failed.size > 0 && !count
     const more = tmdbHasMore || animeHasMore
-    dom.resultsCount.textContent = incomplete ? 'Search incomplete' :
+    settledCountLabel = incomplete ? 'Search incomplete' :
       `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}${more ? ' loaded' : ''}${failed.size ? ' · Missing ' + [...failed].join(', ') : ''}`
-    renderResults(searchGroups)
+    dom.resultsCount.textContent = settledCountLabel
+    paintSearchResults(searchGroups, version)
+    if (version !== searchVersion) return
     if (!count) showSearchMessage(incomplete
       ? [...failed].join(', ') + ' unavailable. Try again to check the rest.'
       : more ? 'No matches on this page. Load more to continue.' : 'No results found. Try a different title.')
@@ -342,6 +376,14 @@ export async function doSearch(query: string, page: number = 1, append: boolean 
       dom.loadMoreBtn.disabled = false
     }
   }
+}
+
+function paintSearchResults(all: SearchItem[][], version: number): void {
+  if (version !== searchVersion) return
+  // Keep the skeleton grid until the first source returns, then paint cards
+  // immediately so the LCP poster is not delayed. First visible posters stay
+  // eager through buildResultCard.
+  renderResults(all)
 }
 
 function showSearchError(): void {
