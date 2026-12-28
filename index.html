@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="KIROSHI OPTICS — See the Unseen. A sleek movie and series streaming catalog powered by TMDB." />
-  <meta name="theme-color" content="#06050d" />
+  <meta name="theme-color" content="#0e1114" />
 
   <!-- PWA -->
   <meta name="mobile-web-app-capable" content="yes" />
@@ -50,6 +50,10 @@
 
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+  <link rel="preconnect" href="https://graphql.anilist.co" crossorigin />
+  <link rel="preconnect" href="https://s4.anilist.co" crossorigin />
+  <link rel="preload" href="./node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="/icons/kiroshi_zen_logo.svg" />
   <script>
     // Apply the saved appearance before first paint.
@@ -231,7 +235,7 @@
         </button>
         <h1>Watchlist</h1>
       </div>
-      <div class="tools">
+      <div class="tools" hidden>
         <label>Find <input type="search" id="listQuery" placeholder="Search watchlist"></label>
         <label>Sort <select id="listOrder"><option value="date">Recently added</option><option value="title">Title</option></select></label>
         <span id="listCount" role="status"></span>
