@@ -143,4 +143,23 @@ describe('continue watching a series', () => {
     await openSeason(1, 'Series', 1)
     expect(playEpisode).toHaveBeenCalledWith(0, 'Series')
   })
+
+  it('does not create Full description buttons when episode descriptions are hidden', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: String(query).includes('540'),
+      media: String(query),
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
+    state.currentSerieId = 1
+    api.mockResolvedValueOnce({ episodes: [{ name: 'Pilot', episode_number: 1, overview: 'A long description that would normally expand.' }] })
+    await openSeason(1, 'Series')
+    expect(document.querySelector('.ep-desc')?.textContent).toContain('long description')
+    expect(document.querySelector('.expand-description')).toBeNull()
+    vi.restoreAllMocks()
+  })
 })

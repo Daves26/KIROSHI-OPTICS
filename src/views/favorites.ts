@@ -5,11 +5,17 @@ import { resetSearchSession } from './search.js'
 import { icon } from './ui.js'
 import { showToast } from '../toast.js'
 
+function setWatchlistToolsVisible(visible: boolean): void {
+  const tools = document.querySelector<HTMLElement>('#favsView .tools')
+  if (tools) tools.hidden = !visible
+}
+
 export function renderFavorites(): void {
   const grid = dom.favsGrid
   const snapshot = readWatchlist()
   const count = document.getElementById('listCount')
   if (!snapshot) {
+    setWatchlistToolsVisible(false)
     if (count) count.textContent = ''
     grid.innerHTML = `<div class="empty" role="status"><h2>Watchlist unavailable</h2>
       <p>Could not read your saved titles. Your stored list has not been changed.</p><button class="glass">Retry</button></div>`
@@ -30,6 +36,7 @@ export function renderFavorites(): void {
   const entries = Object.entries(favorites).reverse()
   if (order?.value === 'title') entries.sort((a,b) => a[1].title.localeCompare(b[1].title))
   const shown = entries.filter(([,item]) => item.title.toLowerCase().includes(query?.value.trim().toLowerCase() ?? ''))
+  setWatchlistToolsVisible(entries.length > 0)
   if (count) count.textContent = shown.length + ' of ' + entries.length + ' saved' +
     (unreadable ? ' · ' + unreadable + ' unreadable (kept in storage)' : '')
   if (!entries.length) {

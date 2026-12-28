@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { initViewContext } from './context.js'
-import { doSearch, resetSearchSession, searchFor, setupSearch } from './search.js'
+import { doSearch, leaveSearch, resetSearchSession, restoreSearchField, searchFor, setupSearch } from './search.js'
 
 const mocks = vi.hoisted(() => ({ tmdb: vi.fn(), anime: vi.fn() }))
 vi.mock('../api.js', () => ({ tmdb: mocks.tmdb }))
@@ -212,5 +212,39 @@ describe('search concurrency and pagination', () => {
     expect(input.value).toBe('')
     expect(document.activeElement).toBe(input)
     expect(document.getElementById('results')?.classList.contains('hidden')).toBe(true)
+  })
+
+  it('clears the header field when leaving search and restores it for back-to-results', async () => {
+    mocks.tmdb.mockResolvedValue(result(1, 1, 1))
+    mocks.anime.mockResolvedValue({ results: [], hasNextPage: false, total: 0 })
+    const input = document.getElementById('input') as HTMLInputElement
+    searchFor('naruto')
+    await vi.waitFor(() => expect(document.getElementById('count')?.textContent).toBe('1 result'))
+    expect(input.value).toBe('naruto')
+    leaveSearch(true)
+    expect(input.value).toBe('')
+    expect(document.getElementById('clear')?.classList.contains('visible')).toBe(false)
+    restoreSearchField()
+    expect(input.value).toBe('naruto')
+    expect(document.getElementById('results')?.classList.contains('hidden')).toBe(false)
+  })
+
+  it('keeps the default filter hint and reports the loaded subset in the results header', async () => {
+    mocks.tmdb.mockResolvedValue({ results: [
+      { id: 149, media_type: 'movie', title: 'Film', release_date: '2001-11-02' },
+      { id: 149, media_type: 'tv', name: 'Film' },
+    ], total_pages: 1 })
+    mocks.anime.mockResolvedValue({ results: [], hasNextPage: false })
+    await doSearch('Film')
+    expect(document.querySelector('#filters span')?.textContent).toBe('Filters apply to loaded titles')
+    const format = document.querySelector<HTMLSelectElement>('#format')!
+    format.value = 'movie'
+    format.dispatchEvent(new Event('input'))
+    expect(document.querySelector('#filters span')?.textContent).toBe('1 of 2 loaded titles')
+    expect(document.querySelector('#count')?.textContent).toBe('1 of 2 loaded titles')
+    format.value = ''
+    format.dispatchEvent(new Event('input'))
+    expect(document.querySelector('#filters span')?.textContent).toBe('Filters apply to loaded titles')
+    expect(document.querySelector('#count')?.textContent).toBe('2 results')
   })
 })
