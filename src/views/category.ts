@@ -1,6 +1,5 @@
 import { categoryItemKey, fetchCategoryPage, getCategory, type CategoryItem } from '../categories.js'
 import { createSearchVirtualScroller, type VirtualScroller } from '../virtualScroller.js'
-import { IMG_BASE, limitedNetwork } from '../constants.js'
 import { state } from '../state.js'
 import { buildResultCard } from './components.js'
 import { showCardSkeletons } from './ui.js'
@@ -26,40 +25,6 @@ function isActive(): boolean {
 function disconnect(): void {
   observer?.disconnect()
   observer = null
-}
-
-function categoryPosterUrl(item: CategoryItem): string {
-  const path = item.poster_path || ('posterUrl' in item && item.posterUrl) || ('backdrop_path' in item && item.backdrop_path) || ''
-  if (!path) return ''
-  if (!String(path).startsWith('/')) return String(path)
-  return IMG_BASE + (innerWidth < 640 || limitedNetwork() ? '/w185' : '/w342') + path
-}
-
-function waitForPosterUrls(urls: string[], timeoutMs = 450): Promise<void> {
-  const unique = [...new Set(urls.filter(Boolean))]
-  if (!unique.length) return Promise.resolve()
-  return new Promise(resolve => {
-    let left = unique.length
-    const timer = window.setTimeout(resolve, timeoutMs)
-    const finish = () => {
-      if (--left > 0) return
-      window.clearTimeout(timer)
-      resolve()
-    }
-    for (const url of unique) {
-      const img = new Image()
-      let settled = false
-      const settle = () => {
-        if (settled) return
-        settled = true
-        finish()
-      }
-      img.onload = img.onerror = settle
-      if (url.startsWith(IMG_BASE)) img.crossOrigin = 'anonymous'
-      img.src = url
-      if (img.complete) settle()
-    }
-  })
 }
 
 function renderItems(): void {
@@ -180,10 +145,6 @@ export async function loadNextCategoryPage(): Promise<void> {
         seen.add(key)
         items.push(item)
       }
-    }
-    if (dom.categoryGrid.querySelector('.skeleton-card')) {
-      await waitForPosterUrls(items.slice(0, 8).map(categoryPosterUrl))
-      if (version !== requestVersion || state.currentCategoryId !== category.id || !isActive()) return
     }
     renderItems()
   } catch {

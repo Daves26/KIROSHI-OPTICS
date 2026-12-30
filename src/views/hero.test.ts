@@ -82,6 +82,13 @@ describe('featured movies and series', () => {
     expect(later.src).toContain('/w185/offscreen.jpg')
   })
 
+  it('reveals a poster that finishes loading from cache without a second paint', () => {
+    const img = buildResultCard({ ...film, poster_path: '/cached.jpg' }).querySelector('img')!
+    Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 342 })
+    img.dispatchEvent(new Event('load'))
+    expect(img.classList.contains('loaded')).toBe(true)
+  })
+
   it('does not reveal actions until the backdrop can be shown', async () => {
     let reveal!: () => void
     fakeImages(vi.fn().mockReturnValue(new Promise<void>(resolve => { reveal = resolve })))
