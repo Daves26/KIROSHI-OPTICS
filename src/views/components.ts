@@ -48,15 +48,16 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
     </a>`
   const img = card.querySelector('img')
   if (img && poster) {
-    if (tmdb && !limited) {
-      img.sizes = 'auto, (max-width: 540px) 31vw, (max-width: 820px) 23vw, (max-width: 1020px) 18vw, min(15vw, 240px)'
-      img.srcset = [185, 342, 500, 780].map(w => IMG_BASE + '/w' + w + path + ' ' + w + 'w').join(', ')
-    }
     const reveal = () => {
       if (img.naturalWidth) img.classList.add('loaded')
       else img.remove()
     }
+    // Attach before src/srcset so a cached decode cannot finish before the handler exists.
     img.onload = img.onerror = reveal
+    if (tmdb && !limited) {
+      img.sizes = 'auto, (max-width: 540px) 31vw, (max-width: 820px) 23vw, (max-width: 1020px) 18vw, min(15vw, 240px)'
+      img.srcset = [185, 342, 500, 780].map(w => IMG_BASE + '/w' + w + path + ' ' + w + 'w').join(', ')
+    }
     if (limited && !eager && 'IntersectionObserver' in window) {
       // Native lazy loading may start several screens of posters at once on 3G.
       // Eager posters assign src immediately so the first paint does not wait on the observer.
@@ -65,9 +66,13 @@ function cardShell(item: Pick<MediaItem, 'id' | 'title' | 'poster_path' | 'media
         if (!entry?.isIntersecting) return
         observer.disconnect()
         img.src = poster
+        if (img.complete && img.naturalWidth) reveal()
       }, { rootMargin: '60px' })
       observer.observe(img)
-    } else img.src = poster
+    } else {
+      img.src = poster
+      if (img.complete && img.naturalWidth) reveal()
+    }
   }
   return card
 }
